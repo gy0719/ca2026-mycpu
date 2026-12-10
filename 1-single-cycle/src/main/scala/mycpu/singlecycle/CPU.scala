@@ -198,7 +198,20 @@ object CPU {
     // meaning that `TrapRetire` (common/Sim.scala) and the bootcamp's `riscv.RetireInfo` give the
     // fields. The golden model compares every field of every record; the stages report most of
     // them already (handout §T1.7).
-    ?
+    // an instruction that does not halt: overwrite what it changed
+    when(!halts) {
+      // where execution continues
+      r.nextPc         := fetch.io.next_pc
+      // the register it changed (0 and 0 if none)
+      r.rd             := write_back.io.retire_rd
+      r.rdValue        := write_back.io.retire_value
+      // the memory access it made, if any
+      r.mem.valid      := memory.io.access
+      r.mem.bits.addr  := alu_result
+      r.mem.bits.write := d.store
+      r.mem.bits.bytes := memory.io.access_bytes
+      r.mem.bits.data  := memory.io.access_data
+    }
     r
   }
 }
