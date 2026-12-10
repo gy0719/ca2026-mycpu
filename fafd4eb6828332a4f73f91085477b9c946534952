@@ -1,0 +1,31 @@
+{
+ "schema": 2,
+ "student": "P76154820",
+ "email": "young60514@gmail.com",
+ "head": "fafd4eb6828332a4f73f91085477b9c946534952",
+ "base": "cac8a96ce4a35c8754f85b6d3858fe428bfb78c3",
+ "upstream": "cac8a96ce4a35c8754f85b6d3858fe428bfb78c3",
+ "files": [
+  "1-single-cycle/src/main/scala/mycpu/singlecycle/InstructionFetch.scala"
+ ],
+ "change_sha256": "2034bc6931130269df0c9c2db651915de92e7a00f9bf962be0c52f2b466de321",
+ "questions": [
+  {
+   "file": "1-single-cycle/src/main/scala/mycpu/singlecycle/InstructionFetch.scala",
+   "line": 62,
+   "exercise": "1.1",
+   "quote": "  when(io.commit) {",
+   "prompt": "What does this line decide, and in which clock cycle does its value matter? Name a signal that reads it.",
+   "answer": "這邊是再說pc要不要更新成，在現在這個cycle很重要，因為她決定了下一個cycle是新還是舊，io.cp."
+  },
+  {
+   "file": "1-single-cycle/src/main/scala/mycpu/singlecycle/InstructionFetch.scala",
+   "line": 60,
+   "exercise": "1.1",
+   "quote": "  io.next_pc := Mux(io.redirect.valid, io.redirect.bits, io.pc_plus4)",
+   "prompt": "Give one input for which this line matters and the value it produces then. Which test or program of the task fails if the line is wrong, and how?",
+   "answer": "如果redirct.vlaid是true那就會跳轉到redirect的數值，如果寫錯那在T1Fetc失敗，他就不會再redirect是true跳到redierct要去的數值，而是直接pc+4"
+  }
+ ],
+ "answered_at": "2026-12-10T12:02:12+0800"
+}
