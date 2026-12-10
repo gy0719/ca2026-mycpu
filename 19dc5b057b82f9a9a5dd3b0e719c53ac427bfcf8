@@ -1,0 +1,31 @@
+{
+ "schema": 2,
+ "student": "P76154820",
+ "email": "young60514@gmail.com",
+ "head": "19dc5b057b82f9a9a5dd3b0e719c53ac427bfcf8",
+ "base": "90c22834246b4005e8e6e741b3f293c1296d9001",
+ "upstream": "cac8a96ce4a35c8754f85b6d3858fe428bfb78c3",
+ "files": [
+  "1-single-cycle/src/main/scala/mycpu/singlecycle/CPU.scala"
+ ],
+ "change_sha256": "a68a2b0e211fd443c86ddb10288a82d87777ee431390c4766c447f4f7a7e967b",
+ "questions": [
+  {
+   "file": "1-single-cycle/src/main/scala/mycpu/singlecycle/CPU.scala",
+   "line": 150,
+   "exercise": "1.9",
+   "quote": "    stage_cause(0) := Mux(fetch.io.fetch_fault, HaltCause.BadAddress, HaltCause.Running)",
+   "prompt": "Give one input for which this line matters and the value it produces then. Which test or program of the task fails if the line is wrong, and how?",
+   "answer": "當 jump 到未映射的記憶體位址，例如執行 jalr 跳往 0x00000000，使 fetch.io.fetch_fault = true 時這行會起作用，並產生 HaltCause.BadAddress。若正常執行 RAM 內的指令使 fetch.io.fetch_fault = false，則產生 HaltCause.Running。若這行寫錯，HaltSpec 中執行 li t0, 0x40000000; jr t0、預期 fetch 造成 BadAddress 的測試會失敗，因為不會在 fetch 階段報錯，反而會因讀到 0 而誤報成 Illegal 或繼續執行。"
+  },
+  {
+   "file": "1-single-cycle/src/main/scala/mycpu/singlecycle/CPU.scala",
+   "line": 153,
+   "exercise": "1.9",
+   "quote": "    stage_cause(1) := MuxCase(HaltCause.Running, Seq(",
+   "prompt": "Give one input for which this line matters and the value it produces then. Which test or program of the task fails if the line is wrong, and how?",
+   "answer": "當 decode 到非法指令，例如輸入全為 0 的 0x00000000，使 d.legal = false 時，這行會起作用，並產生 HaltCause.Illegal。如果這行寫錯，HaltSpec 中非法指令後面的 li a0, 4 可能被錯誤執行，導致預期的 a0 = 3 變成 a0 = 4。"
+  }
+ ],
+ "answered_at": "2026-12-10T16:15:09+0800"
+}
