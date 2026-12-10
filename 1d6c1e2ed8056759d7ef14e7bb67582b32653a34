@@ -1,0 +1,31 @@
+{
+ "schema": 2,
+ "student": "P76154820",
+ "email": "young60514@gmail.com",
+ "head": "1d6c1e2ed8056759d7ef14e7bb67582b32653a34",
+ "base": "19dc5b057b82f9a9a5dd3b0e719c53ac427bfcf8",
+ "upstream": "cac8a96ce4a35c8754f85b6d3858fe428bfb78c3",
+ "files": [
+  "1-single-cycle/src/main/scala/mycpu/singlecycle/CPU.scala"
+ ],
+ "change_sha256": "b5bb97f2d61cd5d99fdd58fec878af67aa99070fb0ddf51df378a8d59aa9f82a",
+ "questions": [
+  {
+   "file": "1-single-cycle/src/main/scala/mycpu/singlecycle/CPU.scala",
+   "line": 211,
+   "exercise": "1.10",
+   "quote": "      r.mem.bits.write := d.store",
+   "prompt": "Give one input for which this line matters and the value it produces then. Which test or program of the task fails if the line is wrong, and how?",
+   "answer": "執行對齊的 store時，產生 r.mem.bits.write = true。若這行寫錯，T1UartSpec  測試會失敗"
+  },
+  {
+   "file": "1-single-cycle/src/main/scala/mycpu/singlecycle/CPU.scala",
+   "line": 204,
+   "exercise": "1.10",
+   "quote": "      r.nextPc         := fetch.io.next_pc",
+   "prompt": "Why is it written this way and not in a similar way (another operator, width, condition or order)? What would go wrong with the other one?",
+   "answer": "因為這邊不是 halt ，所以直接接已經算好 jump 或 pc + 4 的 fetch.io.next_pc 來覆蓋預設值。如果沒加 when(!halts) 或順序放反，halt 指令的 nextPc 就會錯。"
+  }
+ ],
+ "answered_at": "2026-12-10T18:36:38+0800"
+}
