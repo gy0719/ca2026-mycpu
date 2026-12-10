@@ -1,0 +1,31 @@
+{
+ "schema": 2,
+ "student": "P76154820",
+ "email": "young60514@gmail.com",
+ "head": "ce5da69fd691b9f091533b90354e3ea9ec8db5e5",
+ "base": "941256292847d1186a36decea16a1fec7648dfed",
+ "upstream": "cac8a96ce4a35c8754f85b6d3858fe428bfb78c3",
+ "files": [
+  "1-single-cycle/src/main/scala/mycpu/singlecycle/MemoryAccess.scala"
+ ],
+ "change_sha256": "3433b3076839c15cfdf1ca8725be390bfbb11c0c77c5a274e996ded9fa2b1ff9",
+ "questions": [
+  {
+   "file": "1-single-cycle/src/main/scala/mycpu/singlecycle/MemoryAccess.scala",
+   "line": 75,
+   "exercise": "1.5",
+   "quote": "    1.U -> offset(0),        // halfword: the low bit of the address must be 0",
+   "prompt": "What does this line decide, and in which clock cycle does its value matter? Name a signal that reads it.",
+   "answer": "用來判斷half讀取或寫入指令的記憶體位址是否未對齊。在同一個 clock 起作用。讀取此結果的訊號 io.misaligned 。"
+  },
+  {
+   "file": "1-single-cycle/src/main/scala/mycpu/singlecycle/MemoryAccess.scala",
+   "line": 71,
+   "exercise": "1.5",
+   "quote": "  val is_mem = io.load || io.store",
+   "prompt": "Give one input for which this line matters and the value it produces then. Which test or program of the task fails if the line is wrong, and how?",
+   "answer": "add x1, x2, x3 且 io.load 與 io.store =  false 時，這行會產生 false，或執行 lw x1, 0(x2) 使 io.load  = true 時，這行會產生 true。如果這行寫錯 load 會被誤認為不是 memory access，導致 is_mem = false、misaligned = false，錯誤地發出未對齊的 load request。T1MemoryAccessSpec或HaltSpec 會失敗。"
+  }
+ ],
+ "answered_at": "2026-12-10T14:59:07+0800"
+}
