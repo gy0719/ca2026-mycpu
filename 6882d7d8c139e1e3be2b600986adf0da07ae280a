@@ -1,0 +1,31 @@
+{
+ "schema": 2,
+ "student": "P76154820",
+ "email": "young60514@gmail.com",
+ "head": "6882d7d8c139e1e3be2b600986adf0da07ae280a",
+ "base": "fafd4eb6828332a4f73f91085477b9c946534952",
+ "upstream": "cac8a96ce4a35c8754f85b6d3858fe428bfb78c3",
+ "files": [
+  "1-single-cycle/src/main/scala/mycpu/singlecycle/InstructionDecode.scala"
+ ],
+ "change_sha256": "b37f3b76e1578e2ebe2f999a01411d7f6c3ba8b122ea89300ad15b8872fcf9c8",
+ "questions": [
+  {
+   "file": "1-single-cycle/src/main/scala/mycpu/singlecycle/InstructionDecode.scala",
+   "line": 85,
+   "exercise": "1.2",
+   "quote": "  val is_fence_i = (io.inst(6, 0) === \"b0001111\".U) && (io.inst(14, 12) === \"b001\".U)",
+   "prompt": "What does this line decide, and in which clock cycle does its value matter? Name a signal that reads it.",
+   "answer": "透過opcode跟funct3比對判斷現在這個指令是不是fence.i的指令，他會在這個cycle被fextch和decode\n透過d.legal讀取這個信號"
+  },
+  {
+   "file": "1-single-cycle/src/main/scala/mycpu/singlecycle/InstructionDecode.scala",
+   "line": 87,
+   "exercise": "1.2",
+   "quote": "  d.legal := ctrl.legal || is_fence_i",
+   "prompt": "Give one input for which this line matters and the value it produces then. Which test or program of the task fails if the line is wrong, and how?",
+   "answer": "當輸入為 FENCE.I 指令ex:0x0000100f (opcode = 0b0001111 且 funct3 = 0b001)因為 FENCE.I 不在 bootcamp 的 RV32I 解碼表中，ctrl.legal = false，但 is_fence_i = true，所以最後 d.legal = true\nT1DecodeSpec 中測試 fence.失敗"
+  }
+ ],
+ "answered_at": "2026-12-10T13:21:22+0800"
+}
