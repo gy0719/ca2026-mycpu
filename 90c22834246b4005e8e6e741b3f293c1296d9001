@@ -1,0 +1,31 @@
+{
+ "schema": 2,
+ "student": "P76154820",
+ "email": "young60514@gmail.com",
+ "head": "90c22834246b4005e8e6e741b3f293c1296d9001",
+ "base": "83d63f711d781911bce2aa4301ac72fbd06f8f4c",
+ "upstream": "cac8a96ce4a35c8754f85b6d3858fe428bfb78c3",
+ "files": [
+  "1-single-cycle/src/main/scala/mycpu/singlecycle/WriteBack.scala"
+ ],
+ "change_sha256": "80ac751c8127414967194f8f965930d8bb94cbb961d7f933b909383535cd6f25",
+ "questions": [
+  {
+   "file": "1-single-cycle/src/main/scala/mycpu/singlecycle/WriteBack.scala",
+   "line": 45,
+   "exercise": "1.8",
+   "quote": "  val changes = io.commit && io.rd_write && (io.rd =/= 0.U)",
+   "prompt": "What does this line decide, and in which clock cycle does its value matter? Name a signal that reads it.",
+   "answer": "來決定目前這道指令是否真的有合法修改register。在 io.commit = true 的 cycle。讀取此結果的訊號包括 io.reg_wen、io.retire_rd 以及 io.retire_value。"
+  },
+  {
+   "file": "1-single-cycle/src/main/scala/mycpu/singlecycle/WriteBack.scala",
+   "line": 41,
+   "exercise": "1.8",
+   "quote": "    RdSource.Load -> io.load_value, // data read from memory",
+   "prompt": "Why is it written this way and not in a similar way (another operator, width, condition or order)? What would go wrong with the other one?",
+   "answer": "這行用 RdSource.Load 當條件並對應到 io.load_value，讓 load 指令寫回從記憶體讀到的資料。若誤將條件寫成 RdSource.Alu 或輸出誤接成 io.alu_result，執行 lw、lh 或 lb 等指令時就會把記憶體位址當成資料寫進 register，導致讀取結果錯誤。"
+  }
+ ],
+ "answered_at": "2026-12-10T15:51:18+0800"
+}
