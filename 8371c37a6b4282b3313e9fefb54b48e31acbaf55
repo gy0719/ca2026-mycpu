@@ -1,0 +1,32 @@
+{
+ "schema": 2,
+ "student": "P76154820",
+ "email": "young60514@gmail.com",
+ "head": "8371c37a6b4282b3313e9fefb54b48e31acbaf55",
+ "base": "1d6c1e2ed8056759d7ef14e7bb67582b32653a34",
+ "upstream": "cac8a96ce4a35c8754f85b6d3858fe428bfb78c3",
+ "files": [
+  "1-single-cycle/src/main/scala/mycpu/singlecycle/DataBus.scala",
+  "1-single-cycle/src/main/scala/mycpu/singlecycle/InstructionDecode.scala"
+ ],
+ "change_sha256": "338fa2276589a42ed5c2005a0cce628040a303c83d7a98aae4e7f10b7094fca8",
+ "questions": [
+  {
+   "file": "1-single-cycle/src/main/scala/mycpu/singlecycle/InstructionDecode.scala",
+   "line": 100,
+   "exercise": "1.2",
+   "quote": "  d.rd_source := Mux(d.load, RdSource.Load, Mux(d.jal || d.jalr, RdSource.Link, RdSource.Alu))",
+   "prompt": "Why is it written this way and not in a similar way (another operator, width, condition or order)? What would go wrong with the other one?",
+   "answer": "用巢狀 Mux ， d.load 選 RdSource.Load、d.jal || d.jalr 選 RdSource.Link，其餘預設為 RdSource.Alu。若把 d.jal || d.jalr 誤寫成 &&，jal 與 jalr 就會錯選 RdSource.Alu，導致寫進 rd 的不是 pc + 4 返回位址而是 jump 目標位址。"
+  },
+  {
+   "file": "1-single-cycle/src/main/scala/mycpu/singlecycle/DataBus.scala",
+   "line": 47,
+   "exercise": "1.7",
+   "quote": "    io.core.resp.valid := Mux1H(select, io.devices.map(_.resp.valid))",
+   "prompt": "What does this line decide, and in which clock cycle does its value matter? Name a signal that reads it.",
+   "answer": "這行透過 Mux1H 與 select 找到 resp.valid。它的值在裝置正在處理或剛完成回應的那個 clock cycle 最重要；io.dmem.resp.valid 由此算出的 memory.io.done 。"
+  }
+ ],
+ "answered_at": "2026-12-10T20:01:12+0800"
+}
