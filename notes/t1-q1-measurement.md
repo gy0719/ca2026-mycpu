@@ -98,3 +98,35 @@ instret ≈ 81000
 The equality is still expected: `uart_putc` polls `STATUS` before writing, so a
 full FIFO should add retired polling instructions rather than non-retiring
 hardware idle cycles.
+
+## Second-divider measurement
+
+After pushing commit `b2ab201`, I ran the same program with
+`UART_DIVIDER = 36` and recorded the result in `q1-div36.log`:
+
+```text
+cycles=96349 instret=96349
+```
+
+The comparison with the SimCtrl baseline is:
+
+```text
+96349 - 33624 = 62725 cycles and retired instructions
+```
+
+The prediction of approximately 81,000 was low by 15,349.  The prediction that
+`cycles = instret` was correct, and the log again contains zero `idle` lines.
+
+The second log contains 8,795 executions of the polling branch at
+`0x80001354`.  Subtracting the 232 successful status checks gives 8,563
+unsuccessful polls:
+
+```text
+232 * 12 = 2784 helper instructions
+8563 * 7 = 59941 polling instructions
+2784 + 59941 = 62725 extra instructions
+33624 + 62725 = 96349
+```
+
+The simple saturated-frame estimate omitted the cost of the many polling
+instructions themselves, which explains why it underestimated the total.
