@@ -37,8 +37,11 @@ lines beginning with `idle`.
 
 ## Where the extra instructions came from
 
-The program printed 232 bytes.  The UART helper path adds approximately 12
-instructions per character compared with the SimCtrl console:
+The program printed 232 bytes.  The UART helper path adds exactly 12
+instructions per character compared with the SimCtrl console.  The disassembly
+has 2 instructions in `platform_putchar` plus 14 in `uart_putc` for the UART
+path, while the SimCtrl path has 4 instructions.  Thus the difference is
+`2 + 14 - 4 = 12` instructions per character:
 
 ```text
 232 * 12 = 2784 instructions
@@ -128,5 +131,35 @@ unsuccessful polls:
 33624 + 62725 = 96349
 ```
 
-The simple saturated-frame estimate omitted the cost of the many polling
-instructions themselves, which explains why it underestimated the total.
+The polling instructions do not make the UART transmit more slowly: they retire
+while the UART is busy and fill the time that a direct store would spend
+waiting.  The main weakness in the 81,000-cycle estimate was assuming that the
+232 output characters arrived at a steady one-frame interval after the FIFO
+cushion.  In the log, the 232 calls to `uart_putc` have 231 intervals ranging
+from 20 to 17,051 cycles.  Six intervals are at least 720 cycles, including
+gaps of 834, 2,837, 5,738, 1,072, 1,072 and 17,051 cycles.  These long gaps
+show that `strings` produces output in bursts and does other work between
+bursts; after the UART drains the FIFO, it is idle for part of those gaps.  The
+output is therefore not evenly distributed, so the saturated-frame estimate is
+too small.  The exact polling count above explains the measured total without
+claiming that polling itself slowed the UART.
+
+## If the program wrote TXDATA without reading STATUS
+
+The program would remove the polling instructions, so `instret` would decrease.
+For a direct `mmio_write32(UART_BASE + UART_TXDATA, c)` path, the per-character
+code is the same four-instruction shape as the SimCtrl path, so the count would
+be close to the 33,624-instruction SimCtrl baseline rather than 96,349.
+
+The correct UART does not lose the extra characters.  Once the eight-entry FIFO
+and the transmitter are occupied, it holds the `TXDATA` store until a FIFO
+entry becomes free.  The core waits with that same store, so `cycles` remains
+dominated by the UART transmission time, but the waiting cycles no longer
+retire instructions.  Consequently `cycles` becomes larger than `instret`, and
+the retire log contains `idle` cycles.
+
+Whether this works depends mainly on Exercise 1.6: `MemoryAccess` must hold an
+unanswered request unchanged and retire the store only when `resp.valid` arrives.
+Exercise 1.7 must also route the request to the UART and return its delayed
+response.  `T1UartSpec` checks the complete behavior: the store waits, retires
+once, and every character is sent exactly once and in order.
