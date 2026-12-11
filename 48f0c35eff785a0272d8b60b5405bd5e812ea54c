@@ -1,0 +1,33 @@
+{
+ "schema": 2,
+ "student": "P76154820",
+ "email": "young60514@gmail.com",
+ "head": "48f0c35eff785a0272d8b60b5405bd5e812ea54c",
+ "base": "8371c37a6b4282b3313e9fefb54b48e31acbaf55",
+ "upstream": "cac8a96ce4a35c8754f85b6d3858fe428bfb78c3",
+ "files": [
+  "2-rv32im/src/main/scala/mycpu/rv32im/Decode.scala",
+  "2-rv32im/src/main/scala/mycpu/rv32im/Execute.scala",
+  "2-rv32im/src/main/scala/mycpu/rv32im/Multiplier.scala"
+ ],
+ "change_sha256": "f31a4844da87d41f13d77b5f6b304c8d76da5bac178c912b17efbea4b4908176",
+ "questions": [
+  {
+   "file": "2-rv32im/src/main/scala/mycpu/rv32im/Decode.scala",
+   "line": 181,
+   "exercise": "2.1",
+   "quote": "      Kind.Ecall  -> alu.copy(ecall = true),                      // no rd; halts the core (T1)",
+   "prompt": "What does this line decide, and in which clock cycle does its value matter? Name a signal that reads it.",
+   "answer": "這會將 cause 設為 Ecall。當指令在該 cycle 執行完成時，會寫入 halted  register。該指令雖然 retires，但因為 commit 為 false，所以不會更新 PC。"
+  },
+  {
+   "file": "2-rv32im/src/main/scala/mycpu/rv32im/Execute.scala",
+   "line": 114,
+   "exercise": "2.1",
+   "quote": "      ResultSource.Mul -> multiplier.io.result, // combinational: ready in the same cycle",
+   "prompt": "Why is it written this way and not in a similar way (another operator, width, condition or order)? What would go wrong with the other one?",
+   "answer": "ource 為 mul 選擇 multplier，若改用 mul_op 判斷會讓非 M 指令誤觸乘法器，而 Mul 與 Div 彼此獨立不影響電路。"
+  }
+ ],
+ "answered_at": "2026-12-11T23:38:27+0800"
+}
