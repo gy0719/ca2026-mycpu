@@ -107,7 +107,14 @@ class Execute(divLatency: Int = Divider.DIV_LATENCY, mutant: Option[String] = No
   // ALU, the multiplier or the divider as the source (`m.rd_source`, see `ControlSignals` for
   // when the field means something). For the other instructions `result` is not used, and
   // `alu_result` above is not affected by this choice (bootcamp 5.3; handout §T2.5).
-  io.result := ?
+  // Default: the ALU. Load and Link also fall to it, harmlessly: InstructionDecode maps them to
+  // T1's RdSource.Load and RdSource.Link, so write-back never reads `result` for them.
+  io.result := MuxLookup(io.m.rd_source, io.alu_result)(
+    Seq(
+      ResultSource.Mul -> multiplier.io.result, // combinational: ready in the same cycle
+      ResultSource.Div -> divider.io.resp.bits  // valid only in the cycle of the response (done)
+    )
+  )
 }
 
 object Execute {
