@@ -1,0 +1,32 @@
+{
+ "schema": 2,
+ "student": "P76154820",
+ "email": "young60514@gmail.com",
+ "head": "2e92d0c885fccde856c13711c3b428aad7be1cb8",
+ "base": "48f0c35eff785a0272d8b60b5405bd5e812ea54c",
+ "upstream": "cac8a96ce4a35c8754f85b6d3858fe428bfb78c3",
+ "files": [
+  "2-rv32im/src/main/scala/mycpu/rv32im/Divider.scala",
+  "2-rv32im/src/main/scala/mycpu/rv32im/Execute.scala"
+ ],
+ "change_sha256": "c06e213dc24e49d423ecf22d697253d6b27869e3cd73559a0857906e4d94574c",
+ "questions": [
+  {
+   "file": "2-rv32im/src/main/scala/mycpu/rv32im/Divider.scala",
+   "line": 185,
+   "exercise": "2.3",
+   "quote": "  when(state === DivState.Iterate) {",
+   "prompt": "Why is it written this way and not in a similar way (another operator, width, condition or order)? What would go wrong with the other one?",
+   "answer": "這行用 Chisel 的 when 和 === 判斷 state === DivState.Iterate，而不是用 Scala 的 if 或 ==，也不是寫成 state =/= DivState.Idle。因為 state 是硬體執行時的暫存器，改用 if 或 == 會在編譯時期做比較而無法產生正確的硬體電路；若沒限定只在 Iterate 狀態執行，在 Idle 或輸出結果的 cycle 也會誤改商數與餘數暫存器，導致最終答案被覆蓋而算錯。"
+  },
+  {
+   "file": "2-rv32im/src/main/scala/mycpu/rv32im/Execute.scala",
+   "line": 102,
+   "exercise": "2.6",
+   "quote": "  io.done := !io.m.div || divider.io.resp.valid",
+   "prompt": "Give one input for which this line matters and the value it produces then. Which test or program of the task fails if the line is wrong, and how?",
+   "answer": "當執行 div 指令且除法器還在運算時，io.m.div 為 true 且 divider.io.resp.valid 為 false，這行會產生 false 讓 CPU 停下來等待，直到算完且 resp.valid 變成 true 的那一拍，這行才會產生 true 讓指令完成。如果寫錯成看 req.ready，T2ExecuteSpec、T2CpuSpec 與 StallSpec 測試都會失敗，因為除法剛開始時 req.ready 就為 true，會讓 io.done 在第 0 個 cycle 就提前變成 true 而沒有 stall，導致 CPU 還沒算完就提早 retire 並把錯誤的結果寫入 rd。"
+  }
+ ],
+ "answered_at": "2026-12-12T20:55:31+0800"
+}
