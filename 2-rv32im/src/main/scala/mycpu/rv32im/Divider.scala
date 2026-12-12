@@ -163,7 +163,37 @@ class Divider(val latency: Int = Divider.DIV_LATENCY, mutant: Option[String] = N
   // finds the next quotient bit and keeps the invariant above. `last_step` is high in the cycle
   // that completes the 32nd iteration (bootcamp 2.4 for widths, 2.7 for a datapath under a state
   // machine; handout §T2.3).
-  ?
+  // The partial remainder: `remainder` shifted left by one, with the next dividend bit (the top of
+  // `quotient`) shifted in. 33 bits: remainder < divisor <= 2^32 - 1, so 2 x remainder + 1 can
+  // need a 33rd bit, and cutting it off would make a large partial remainder look small.
+  val shifted    = Cat(remainder, quotient(31))
+  val difference = shifted - divisor // the trial subtraction
+  val fits       = shifted >= divisor // the divisor goes in: the next quotient bit is 1
+  when(state === DivState.Iterate) {
+    if (twoCycle) {
+      when(!commit_phase) {
+        // first half: only register the trial
+        trial_fits       := fits
+        trial_difference := difference(31, 0)
+        commit_phase     := true.B
+      }.otherwise {
+        // second half: commit (keep the difference) or restore (keep the shifted value); `shifted`
+        // is unchanged since the first half, since nothing wrote `remainder` or `quotient` in it
+        remainder    := Mux(trial_fits, trial_difference, shifted(31, 0))
+        quotient     := Cat(quotient(30, 0), trial_fits)
+        count        := count + 1.U
+        commit_phase := false.B
+        last_step    := count === 31.U
+      }
+    } else {
+      // commit or restore; either value is below the divisor, so 32 bits hold it
+      remainder := Mux(fits, difference(31, 0), shifted(31, 0))
+      // the top dividend bit moved into `remainder`; the new quotient bit enters at the bottom
+      quotient  := Cat(quotient(30, 0), fits)
+      count     := count + 1.U
+      last_step := count === 31.U // count is 0 in the first iteration, 31 in the 32nd
+    }
+  }
 
   val unsigned_result = Mux(wants_remainder, remainder, quotient)
   // [CA26: Exercise 2.4] Special cases and signs
