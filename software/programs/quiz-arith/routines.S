@@ -233,13 +233,57 @@ quiz_isqrt:                     # a0 = floor(sqrt(x)), a1 = x - a0 * a0
     .globl quiz_smin
     .type quiz_smin, @function
 quiz_smin:                      # a0 = the smaller of a0 and a1 (signed)
-    li      a0, 0
+    slt     t0, a0, a1          # t0 = a < b ? 1 : 0
+    addi    t0, t0, -1          # t0 = a < b ? 0 : 0xFFFFFFFF, a mask
+    xor     t1, a0, a1          # t1 = a ^ b
+    and     t1, t1, t0          # t1 = a < b ? 0 : a ^ b
+    xor     a0, a0, t1          # a0 = a < b ? a : a ^ (a ^ b) = b
     ret
     .size quiz_smin, .-quiz_smin
 
     .globl quiz_clz5
     .type quiz_clz5, @function
 quiz_clz5:                      # a0 = the leading zeros of a0 (a0 != 0)
-    li      a0, 0
+    // Two branches find the top byte of v that is not zero, then a table of
+    // 256 bytes gives the leading zeros of that byte: 8 * (bytes above) + clz8.
+    srli    t0, a0, 16
+    beqz    t0, .Lclz_low           # bits 31 to 16 are zero
+    srli    t1, a0, 24
+    beqz    t1, .Lclz_byte2         # byte 3 is zero, byte 2 is not
+    lui     t2, %hi(.Lclz8)         # byte 3: t1 = v >> 24, 1 to 255
+    add     t1, t1, t2
+    lbu     a0, %lo(.Lclz8)(t1)     # a0 = clz8[t1]
+    ret
+.Lclz_byte2:                        # t0 = v >> 16, 1 to 255
+    lui     t2, %hi(.Lclz8)
+    add     t0, t0, t2
+    lbu     a0, %lo(.Lclz8)(t0)
+    addi    a0, a0, 8
+    ret
+.Lclz_low:
+    srli    t1, a0, 8
+    beqz    t1, .Lclz_byte0         # byte 1 is zero too
+    lui     t2, %hi(.Lclz8)         # byte 1: t1 = v >> 8, 1 to 255
+    add     t1, t1, t2
+    lbu     a0, %lo(.Lclz8)(t1)
+    addi    a0, a0, 16
+    ret
+.Lclz_byte0:                        # a0 = v, 1 to 255
+    lui     t2, %hi(.Lclz8)
+    add     a0, a0, t2
+    lbu     a0, %lo(.Lclz8)(a0)
+    addi    a0, a0, 24
     ret
     .size quiz_clz5, .-quiz_clz5
+
+    // clz8[v] = the leading zeros of the byte v = how many of 1, 2, 4, ...,
+    // 128 are above v (clz8[0] = 8 is never read). A comparison of the
+    // assembler is -1 when true, hence the minus sign.
+    .section .rodata
+.Lclz8:
+    .set    v, 0
+    .rept   256
+    .byte   -((v < 1) + (v < 2) + (v < 4) + (v < 8) + (v < 16) + (v < 32) + (v < 64) + (v < 128))
+    .set    v, v + 1
+    .endr
+    .text
