@@ -52,7 +52,35 @@ quiz_mulu:                      # a0 = a * b modulo 2^32, a = a0, b = a1
     .globl quiz_qmul15
     .type quiz_qmul15, @function
 quiz_qmul15:                    # a0 = a * b in Q15, rounded, a tie away from zero
-    li      a0, 0
+    srai    t2, a1, 31          # t2 = b < 0 ? -1 : 0
+    xor     a1, a1, t2          # b = |b|, and a = -a when b was negative:
+    sub     a1, a1, t2          #   the product p = a * b does not change
+    xor     a0, a0, t2
+    sub     a0, a0, t2
+    srai    t2, a0, 31          # p < 0 only when a < 0 now (or p is 0)
+    lui     t0, 4               # t0 = 0x4000 (one half) + p, and one less when
+    add     t0, t0, t2          #   p < 0: then t0 >> 15 rounds a tie away from zero
+    andi    t1, a1, 1           # bit 0 of |b|: add a unshifted
+    beqz    t1, 1f
+    add     t0, t0, a0
+1:
+    MULU_BIT 2, 1               # bits 1 to 10 of |b|: andi reaches mask 1024
+    MULU_BIT 4, 2
+    MULU_BIT 8, 3
+    MULU_BIT 16, 4
+    MULU_BIT 32, 5
+    MULU_BIT 64, 6
+    MULU_BIT 128, 7
+    MULU_BIT 256, 8
+    MULU_BIT 512, 9
+    MULU_BIT 1024, 10
+    srli    a1, a1, 11          # bits 11 to 15 (|b| is at most 32768)
+    MULU_BIT 1, 11
+    MULU_BIT 2, 12
+    MULU_BIT 4, 13
+    MULU_BIT 8, 14
+    MULU_BIT 16, 15
+    srai    a0, t0, 15          # an arithmetic shift: floor of t0 / 2^15
     ret
     .size quiz_qmul15, .-quiz_qmul15
 
