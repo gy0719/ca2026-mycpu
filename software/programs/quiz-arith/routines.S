@@ -86,11 +86,78 @@ quiz_qmul15:                    # a0 = a * b in Q15, rounded, a tie away from ze
 
     .globl quiz_udivmod
     .type quiz_udivmod, @function
+// One quotient bit j of the long division: a0 is the remainder r, a1 is
+// D = d << j, t1 the quotient. When r >= D, subtract D and set bit j of the
+// quotient; then halve D for the next bit. Before bit j, r < 2 * D, so one
+// subtraction is enough.
+.macro DIV_BIT_LOW j            // bits 0 to 10: addi reaches 1 << 10
+    bltu    a0, a1, 1f
+    sub     a0, a0, a1
+    addi    t1, t1, (1 << \j)
+1:
+    .if \j > 0
+    srli    a1, a1, 1
+    .endif
+.endm
+
+.macro DIV_BIT_HIGH j           // bits 12 to 31: lui makes 1 << j
+    bltu    a0, a1, 1f
+    sub     a0, a0, a1
+    lui     t2, (1 << (\j - 12))
+    add     t1, t1, t2
+1:
+    srli    a1, a1, 1
+.endm
+
 quiz_udivmod:                   # a0 = n / d, a1 = n % d (unsigned, d != 0)
-    li      a0, 0
-    li      a1, 0
+    bltu    a0, a1, .Ludiv_small    # n < d: the quotient is 0
+    la      t3, .Ludiv_table        # t3 = &table[0]
+    li      t1, 0                   # t1 = the quotient
+    // Find the top quotient bit i, the largest with (n >> i) >= d, by a
+    // binary search: try i += 16, 8, 4, 2, 1. a1 becomes d << i, and t3 the
+    // entry i of the table. (n >> k) >= (d << i) means (n >> (i + k)) >= d.
+    .irp k, 16, 8, 4, 2, 1
+    srli    t2, a0, \k
+    bltu    t2, a1, 1f
+    slli    a1, a1, \k
+    addi    t3, t3, (4 * \k)
+1:
+    .endr
+    lw      t2, 0(t3)               # jump to the code of bit i: the bits
+    jr      t2                      #   above it of the quotient are 0
+    .irp j, 31, 30, 29, 28, 27, 26, 25, 24, 23, 22, 21, 20, 19, 18, 17, 16, 15, 14, 13, 12
+.Ludiv_bit_\j:
+    DIV_BIT_HIGH \j
+    .endr
+.Ludiv_bit_11:                      # 1 << 11 is too large for addi, too small for lui
+    bltu    a0, a1, 1f
+    sub     a0, a0, a1
+    addi    t1, t1, 1024
+    addi    t1, t1, 1024
+1:
+    srli    a1, a1, 1
+    .irp j, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0
+.Ludiv_bit_\j:
+    DIV_BIT_LOW \j
+    .endr
+    mv      a1, a0                  # the remainder
+    mv      a0, t1                  # the quotient
+    ret
+.Ludiv_small:
+    mv      a1, a0                  # n % d = n
+    li      a0, 0                   # n / d = 0
     ret
     .size quiz_udivmod, .-quiz_udivmod
+
+    // The address of the code of each quotient bit, entry i for bit i. It is
+    // data, so it lives in .rodata: no word of .text may be data.
+    .section .rodata
+    .p2align 2
+.Ludiv_table:
+    .irp j, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31
+    .word   .Ludiv_bit_\j
+    .endr
+    .text
 
     .globl quiz_isqrt
     .type quiz_isqrt, @function
