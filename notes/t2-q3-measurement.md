@@ -83,9 +83,8 @@ The response is shown around 291975--291985 ps; in cycle 141859,
 and the final registers are `quotient = 0x00000003`,
 `remainder = 0x00000002`, and `count = 0`.
 
-![Divider request, setup, and first two iterations](t2-q3-request-iterations.png)
-
-![Divider response and completion](t2-q3-response.png)
+The two screenshots (the request with the first two iterations, and the
+response) are in the HackMD report.
 
 ## The two iterations by hand
 
