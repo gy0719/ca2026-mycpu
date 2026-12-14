@@ -56,7 +56,7 @@ class InstructionFetch(resetPc: Long) extends Module {
   // current instruction is done with: an instruction that waits for a device, or that halts the
   // core, must find the PC unchanged in the next cycle (bootcamp 5.4; handout §T1.1).
 
-  //if redirect go redirect else go pc+4
+  // if redirect go redirect else go pc+4
   io.next_pc := Mux(io.redirect.valid, io.redirect.bits, io.pc_plus4)
   // Update the PC only when the current instruction commits.
   when(io.commit) {

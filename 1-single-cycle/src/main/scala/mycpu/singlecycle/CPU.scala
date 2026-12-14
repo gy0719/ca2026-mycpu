@@ -150,20 +150,26 @@ object CPU {
     stage_cause(0) := Mux(fetch.io.fetch_fault, HaltCause.BadAddress, HaltCause.Running)
 
     // decode: not an instruction, ecall or ebreak
-    stage_cause(1) := MuxCase(HaltCause.Running, Seq(
-      !d.legal  -> HaltCause.Illegal,
-      d.ecall   -> HaltCause.Ecall,
-      d.ebreak  -> HaltCause.Ebreak
-    ))
+    stage_cause(1) := MuxCase(
+      HaltCause.Running,
+      Seq(
+        !d.legal -> HaltCause.Illegal,
+        d.ecall  -> HaltCause.Ecall,
+        d.ebreak -> HaltCause.Ebreak
+      )
+    )
 
     // execute: a jump or taken branch to a misaligned target
     stage_cause(2) := Mux(target_misaligned, HaltCause.Misaligned, HaltCause.Running)
 
     // memory: misalignment is checked first, then an address with no device
-    stage_cause(3) := MuxCase(HaltCause.Running, Seq(
-      memory.io.misaligned  -> HaltCause.Misaligned,
-      memory.io.fault -> HaltCause.BadAddress
-    ))
+    stage_cause(3) := MuxCase(
+      HaltCause.Running,
+      Seq(
+        memory.io.misaligned -> HaltCause.Misaligned,
+        memory.io.fault      -> HaltCause.BadAddress
+      )
+    )
 
     // the cause of the first stage that has one (the last stage's, `Running` or not, if none before it has)
     PriorityMux(stage_cause.map(_ =/= HaltCause.Running), stage_cause)
@@ -201,10 +207,10 @@ object CPU {
     // an instruction that does not halt: overwrite what it changed
     when(!halts) {
       // where execution continues
-      r.nextPc         := fetch.io.next_pc
+      r.nextPc := fetch.io.next_pc
       // the register it changed (0 and 0 if none)
-      r.rd             := write_back.io.retire_rd
-      r.rdValue        := write_back.io.retire_value
+      r.rd      := write_back.io.retire_rd
+      r.rdValue := write_back.io.retire_value
       // the memory access it made, if any
       r.mem.valid      := memory.io.access
       r.mem.bits.addr  := alu_result
