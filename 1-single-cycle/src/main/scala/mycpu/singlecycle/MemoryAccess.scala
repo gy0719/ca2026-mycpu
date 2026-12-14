@@ -70,11 +70,13 @@ class MemoryAccess extends Module {
   // only a load or store can raise the exception
   val is_mem = io.load || io.store
   // alignment rule for each access size
-  val addr_misaligned = MuxLookup(size, false.B)(Seq(
-    0.U -> false.B,          // byte: any address is aligned
-    1.U -> offset(0),        // halfword: the low bit of the address must be 0
-    2.U -> (offset =/= 0.U)  // word: the address must be a multiple of 4 (bits 1..0 must be 00)
-  ))
+  val addr_misaligned = MuxLookup(size, false.B)(
+    Seq(
+      0.U -> false.B,         // byte: any address is aligned
+      1.U -> offset(0),       // halfword: the low bit of the address must be 0
+      2.U -> (offset =/= 0.U) // word: the address must be a multiple of 4 (bits 1..0 must be 00)
+    )
+  )
   io.misaligned := is_mem && addr_misaligned
   // build the strobe and the data of each of the four lanes
   for (i <- 0 until 4) {
@@ -83,7 +85,7 @@ class MemoryAccess extends Module {
     // write the lane only for an aligned store that covers it; a load writes no lane
     lane_strobe(i) := io.store && !io.misaligned && in_range
     // move byte 0 of rs2 to lane offset, byte 1 to the next one; unwritten lanes do not matter
-    lane_data(i)   := rs2_bytes((i.U - offset)(1, 0))
+    lane_data(i) := rs2_bytes((i.U - offset)(1, 0))
   }
 
   val extend = Module(new riscv.LoadExtend)
@@ -104,19 +106,21 @@ class MemoryAccess extends Module {
   // `access_data` are as the header of this class describes them; `access_data` is taken before
   // any sign extension (`TrapRetire` in common/Sim.scala; bootcamp 5.4; handout §T1.4, §T1.5).
   // access memory only for a running, aligned load or store
-  io.access         := io.enable && (io.load || io.store) && !io.misaligned
+  io.access := io.enable && (io.load || io.store) && !io.misaligned
   // send a request only when there is an access to make
   io.dmem.req.valid := io.access
   // done: nothing to access, or the answer has arrived
-  io.done           := !io.access || io.dmem.resp.valid
+  io.done := !io.access || io.dmem.resp.valid
   // which bits belong to the access
-  val byte_mask = MuxLookup(size, "hffffffff".U(32.W))(Seq(
-    0.U -> "h000000ff".U(32.W), // byte: low 8 bits
-    1.U -> "h0000ffff".U(32.W), // halfword: low 16 bits
-    2.U -> "hffffffff".U(32.W)  // word: all 32 bits
-  ))
+  val byte_mask = MuxLookup(size, "hffffffff".U(32.W))(
+    Seq(
+      0.U -> "h000000ff".U(32.W), // byte: low 8 bits
+      1.U -> "h0000ffff".U(32.W), // halfword: low 16 bits
+      2.U -> "hffffffff".U(32.W)  // word: all 32 bits
+    )
+  )
   // a store moves rs2, a load moves what was read
   val raw_access_data = Mux(io.store, io.store_data, read_bytes)
   // keep only the accessed bytes, zeros above (no sign extension)
-  io.access_data    := raw_access_data & byte_mask
+  io.access_data := raw_access_data & byte_mask
 }

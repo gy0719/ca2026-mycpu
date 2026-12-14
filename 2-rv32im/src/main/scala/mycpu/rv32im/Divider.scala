@@ -180,7 +180,7 @@ class Divider(val latency: Int = Divider.DIV_LATENCY, mutant: Option[String] = N
   // `quotient`) shifted in. 33 bits: remainder < divisor <= 2^32 - 1, so 2 x remainder + 1 can
   // need a 33rd bit, and cutting it off would make a large partial remainder look small.
   val shifted    = Cat(remainder, quotient(31))
-  val difference = shifted - divisor // the trial subtraction
+  val difference = shifted - divisor  // the trial subtraction
   val fits       = shifted >= divisor // the divisor goes in: the next quotient bit is 1
   when(state === DivState.Iterate) {
     if (twoCycle) {
