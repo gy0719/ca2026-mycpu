@@ -262,9 +262,9 @@ class CsrFile(mtvecReset: Long = 0x80000000L) extends Module {
   // descriptions of CSRRW, CSRRS and CSRRC; bootcamp 2.3 for `MuxLookup` and bitwise operators).
   val wdata = MuxLookup(cmd.op, operand)(
     Seq(
-      CsrOp.Rw -> operand,            // write: the operand itself
-      CsrOp.Rs -> (rdata | operand),  // set: every 1 bit of the operand becomes 1
-      CsrOp.Rc -> (rdata & ~operand)  // clear: every 1 bit of the operand becomes 0
+      CsrOp.Rw -> operand,           // write: the operand itself
+      CsrOp.Rs -> (rdata | operand), // set: every 1 bit of the operand becomes 1
+      CsrOp.Rc -> (rdata & ~operand) // clear: every 1 bit of the operand becomes 0
     )
   )
   io.csr.wdata := wdata
@@ -339,8 +339,8 @@ class CsrFile(mtvecReset: Long = 0x80000000L) extends Module {
   for ((counter_reg, low, n) <- counters) {
     // what this counter counts in this cycle
     val counts = n match {
-      case 0 => true.B              // mcycle: every cycle
-      case 2 => instruction_retired // minstret: a retired instruction (a trap is not one)
+      case 0 => true.B                                 // mcycle: every cycle
+      case 2 => instruction_retired                    // minstret: a retired instruction (a trap is not one)
       case _ => event_pulses(hpm_events(n - firstHpm)) // mhpmcounter<n>: the event of mhpmevent<n>
     }
     when(writes_to(low)) { // a CSR write replaces the increment of this cycle
@@ -360,11 +360,14 @@ class CsrFile(mtvecReset: Long = 0x80000000L) extends Module {
   // is the one the specification ranks highest; when none can, the cause is not looked at
   // (Privileged spec §3.1.9, "Machine Interrupt Registers", for the condition and the priority
   // order; §3.1.6.1 for the global enable; §3.3.3 for what ends a WFI; handout §T3.3).
-  val pending_enabled = mip & mie // an interrupt can be taken only if it is pending and enabled
+  // an interrupt can be taken only if it is pending and enabled; only these three bits exist
+  val mei_ready = mip(Mei) && mie(Mei)
+  val msi_ready = mip(Msi) && mie(Msi)
+  val mti_ready = mip(Mti) && mie(Mti)
   // priority MEI > MSI > MTI (Privileged spec §3.1.9)
-  irq_cause := Mux(pending_enabled(Mei), Mei.U, Mux(pending_enabled(Msi), Msi.U, Mti.U))
-  io.irq.wake  := pending_enabled.orR                // ends a WFI, whatever mstatus.MIE is
-  io.irq.valid := pending_enabled.orR && mstatus_mie // taken only with the global enable
+  irq_cause    := Mux(mei_ready, Mei.U, Mux(msi_ready, Msi.U, Mti.U))
+  io.irq.wake  := mei_ready || msi_ready || mti_ready // ends a WFI, whatever mstatus.MIE is
+  io.irq.valid := io.irq.wake && mstatus_mie          // taken only with the global enable
   io.irq.cause := irq_cause
 
   // ---- trap return and trap entry (T3-02)
@@ -414,8 +417,8 @@ class CsrFile(mtvecReset: Long = 0x80000000L) extends Module {
     mcause_interrupt := io.trap.interrupt // an interrupt wins over an exception in the same cycle
     mcause_code      := Mux(io.trap.interrupt, irq_cause, io.trap.cause)
     mtval            := Mux(io.trap.interrupt, 0.U, io.trap.tval)
-    mstatus_mpie     := mstatus_mie // push: save the enable
-    mstatus_mie      := false.B     // and disable interrupts in the handler
+    mstatus_mpie     := mstatus_mie       // push: save the enable
+    mstatus_mie      := false.B           // and disable interrupts in the handler
   }
 }
 
