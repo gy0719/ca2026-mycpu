@@ -213,7 +213,7 @@ class CPU(
   // variants table of the handout says where each variant needs a branch's operands, and what
   // `HazardUnit` waits for; `no_result` is a source that never matches. MEM/WB always reaches ID,
   // through `forwarded` (handout §T4.3).
-  val id_from_mem = ?
+  val id_from_mem = if (early) mem_fwd else no_result
   val id_rs1      = forwarded(d.rs1, regs.io.rs1Data, id_from_mem)
   val id_rs2      = forwarded(d.rs2, regs.io.rs2Data, id_from_mem)
 
@@ -499,7 +499,9 @@ class CPU(
   // which the serialization of exercise 4.4 provides, and what the fetch unit holds or has
   // requested may be stale: the instructions after the fence.i are fetched again (Unprivileged
   // spec, "Zifencei"; T4-07; handout §T4.7).
-  ?
+  // the fence.i leaves ID only once EX and MEM are empty (4.4), so every older store is done
+  id_fencei := id_issue && fencei
+  id_target := Mux(fencei, head.bits.pc + 4.U, id_branch.bits)
   val halt        = trap || mret_commit // every younger instruction is canceled
   val id_redirect = Wire(Bool())        // ID redirects the fetch unit: a branch resolved there, or a fence.i
   // [CA26: Exercise 4.3] Flushes and redirects, FENCE.I included
@@ -509,7 +511,18 @@ class CPU(
   // MEM, a taken branch or jump in EX, one resolved in ID and a fence.i each cancel exactly the
   // instructions younger than themselves, wherever those are, and the fetch goes on from the new
   // address (`id_target` for ID's). An older stage's redirect wins (handout §T4.4).
-  ?
+  flush.io.redirect := ex_redirect // a taken branch or jump leaving EX: ID and IF are younger
+  flush.io.halt     := halt        // a trap or mret in MEM: EX, ID and IF are younger
+  flush_id_ex       := flush.io.flushIdEx
+  flush_ex_mem      := flush.io.flushExMem
+  // ID's own redirect cancels only what the fetch unit holds: the branch or fence.i goes on to EX
+  id_redirect             := id_taken || id_fencei
+  fetch.io.redirect.valid := flush.io.flushIfId || id_redirect
+  fetch.io.redirect.bits  := Mux(
+    trap,
+    csr.io.trap.handler_pc,
+    Mux(mret_commit, csr.io.mret.pc, Mux(ex_redirect, ex_target, id_target))
+  )
 
   // ======== the counters' view of the cycle (T3-04)
   val status = classifier.io.status
