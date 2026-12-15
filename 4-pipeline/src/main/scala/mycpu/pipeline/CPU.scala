@@ -268,7 +268,11 @@ class CPU(
   // that a trap removes from EX (its own interrupt, or an older instruction's exception) leaves
   // no division behind; it is fetched again and divides from the beginning. Mind which signals
   // `kill` may depend on (handout §T4.4).
-  ?
+  // start (or keep asking for) the division only while no answer is held for it
+  execute.io.valid := ex.valid && !div_held
+  // EX is flushed by a trap or an mret in MEM: abandon the division; registers, CSR state and the
+  // data port only, never the divider's own ready or valid
+  execute.io.kill := trap || mret_commit
   execute.io.pc       := e.pc
   execute.io.decoded  := e.d
   execute.io.m        := e.m
@@ -383,7 +387,12 @@ class CPU(
   // that waits), and with which `mip`. A WFI that is reached with an interrupt due is preceded by
   // it; one that waits retires when it wakes, and the interrupt is taken after it (the WFI rules
   // of 3-csr-trap/README.md, "Interrupts and WFI"; Privileged spec §3.3.3; handout §T4.4).
-  ?
+  // on the oldest uncommitted instruction, unless MEM's has already decided against it
+  take_interrupt := active && csr.io.irq.valid && !mem_waiting
+  // MEM's instruction stays (an access not answered, or a WFI that waits), with its decision
+  mem_waiting := mem.valid && !completes && !take_interrupt
+  // mip when MEM's instruction decides, held while it waits
+  when(mem.valid && !mem_waiting)(mem_mip := csr.io.mip)
 
   // [CA26: Exercise 4.5] The commit stage: trap or commit
   // Contract: drive `completes`, `trap`, `commit` and `mem_free` (see their comments where they
@@ -393,7 +402,13 @@ class CPU(
   // MEM, never earlier; an instruction that traps neither commits nor goes on to WB. MEM can take
   // the next instruction when it is empty or its instruction leaves in this cycle, also by a trap
   // (handout §T4.4).
-  ?
+  // T3's rule: the access is answered (or there is none), and a WFI need not wait any longer
+  completes := mem.valid && memory.io.done && (!mm.sys.wfi || wake)
+  // an interrupt wins; an exception is taken only when the instruction would leave MEM
+  trap   := take_interrupt || (completes && exception.valid)
+  commit := completes && !exception.valid && !take_interrupt
+  // MEM is empty, or its instruction leaves (by commit or trap)
+  mem_free    := !mem.valid || completes || trap
   mret_commit := commit && mm.sys.mret
 
   csr.io.trap.interrupt := take_interrupt
@@ -463,7 +478,9 @@ class CPU(
   // instruction leaves ID while one that serializes has not committed. The stage registers'
   // `serializing` fields say what EX and MEM hold; an instruction in WB has committed
   // (Privileged spec §2.1 for the order of CSR accesses; handout §T4.5).
-  ?
+  serializing   := sys.csr || sys.mret || sys.wfi || fencei
+  serial_wait   := serializing && (ex.valid || mem.valid)
+  behind_serial := (ex.valid && e.serializing) || (mem.valid && mm.serializing)
   id_issue := head.valid && ex_free && !hazard.io.stall && !serial_wait && !behind_serial && !flush_id_ex
   // a cycle that ID would lose to serialization anyway is not one lost to a data hazard
   id_bubble := Mux(
