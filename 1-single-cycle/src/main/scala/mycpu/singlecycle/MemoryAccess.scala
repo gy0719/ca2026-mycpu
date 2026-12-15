@@ -105,10 +105,11 @@ class MemoryAccess extends Module {
   // access to make; see the note on stray requests above this class. `access`, `done` and
   // `access_data` are as the header of this class describes them; `access_data` is taken before
   // any sign extension (`TrapRetire` in common/Sim.scala; bootcamp 5.4; handout §T1.4, §T1.5).
-  // access memory only for a running, aligned load or store
-  io.access := io.enable && (io.load || io.store) && !io.misaligned
-  // send a request only when there is an access to make
-  io.dmem.req.valid := io.access
+  // the instruction has an access to make: an aligned load or store
+  io.access := (io.load || io.store) && !io.misaligned
+  // send a request only when there is an access to make, and only while enabled (a pipeline
+  // drops `enable` once the request is accepted, and still waits for the answer)
+  io.dmem.req.valid := io.enable && io.access
   // done: nothing to access, or the answer has arrived
   io.done := !io.access || io.dmem.resp.valid
   // which bits belong to the access
