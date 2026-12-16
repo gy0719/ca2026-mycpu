@@ -3,6 +3,13 @@
 The prediction is `notes/t4-q2.md` (commit `290cce4`, pushed before these runs). The core is
 the same as for Q1, with the default parameters (`I_WAIT=0`, `D_WAIT=0`).
 
+Commits (`git log --format='%h %ad %s' -- notes/`):
+
+```text
+3dac581 Wed Dec 16 14:36:22 2026 +0800 Measure the hazard of T4 Q2
+290cce4 Wed Dec 16 13:13:12 2026 +0800 Predict the hazard of T4 Q2
+```
+
 ## Runs
 
 ```bash
