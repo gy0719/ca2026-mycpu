@@ -1,0 +1,1 @@
+csrloop: 100 reads of mhpmcounter3, counted
