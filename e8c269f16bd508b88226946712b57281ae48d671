@@ -1,0 +1,35 @@
+{
+ "schema": 2,
+ "student": "P76154820",
+ "email": "young60514@gmail.com",
+ "head": "e8c269f16bd508b88226946712b57281ae48d671",
+ "base": "a5bd8f251f9e596adc2bb674db29fb8a79f7a4cc",
+ "upstream": "f6c3ecaace1e825b2f5c93c25f03b35ae5e1f594",
+ "files": [
+  "1-single-cycle/src/main/scala/mycpu/singlecycle/MemoryAccess.scala",
+  "4-pipeline/src/main/scala/mycpu/pipeline/CPU.scala",
+  "4-pipeline/src/main/scala/mycpu/pipeline/Fetch.scala",
+  "4-pipeline/src/main/scala/mycpu/pipeline/Hazard.scala",
+  "4-pipeline/src/main/scala/mycpu/pipeline/Stage.scala"
+ ],
+ "change_sha256": "971b2383e5c94d990a034be941ab101cdae9310bbc98a3b3eaba1f99fc1b9c31",
+ "questions": [
+  {
+   "file": "4-pipeline/src/main/scala/mycpu/pipeline/CPU.scala",
+   "line": 411,
+   "exercise": "4.5",
+   "quote": "  mem_free    := !mem.valid || completes || trap",
+   "prompt": "What does this line decide, and in which clock cycle does its value matter? Name a signal that reads it.",
+   "answer": "這行程式用來決定 MEM stage 現在是否已經空出來、可以接收下一道新 instruction，原因包含原本就是空的、instruction 做完了或是發生 trap 要清空。它的數值在當前這個 clock cycle 就必須算出來，好讓下一個 clock edge 來臨時決定 pipeline 要不要往前推進，主要是由上一級 EX 的 ready signal，像是 ex_ready 來讀取。"
+  },
+  {
+   "file": "4-pipeline/src/main/scala/mycpu/pipeline/Hazard.scala",
+   "line": 85,
+   "exercise": "4.2",
+   "quote": "  io.stall := io.id.valid && (variant match {",
+   "prompt": "Give one input for which this line matters and the value it produces then. Which test or program of the task fails if the line is wrong, and how?",
+   "answer": "這行程式在 io.id.valid 為 true 且發生 load-use hazard 時起作用，例如在 Variant.Forward 下，EX stage 有 lw 而 ID stage 要讀該 register，此時 io.stall 會輸出 true 暫停 pipeline。如果寫錯而沒 stall，包含 load-use 相依的測試程式就會因為讀到還沒從 memory 載入的舊數值，導致計算錯誤而 fail。"
+  }
+ ],
+ "answered_at": "2026-12-16T10:56:43+0800"
+}
