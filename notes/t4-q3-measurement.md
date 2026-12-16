@@ -3,6 +3,13 @@
 The prediction is `notes/t4-q3.md` (commit `decb798`, pushed before these runs). Default
 parameters (`I_WAIT=0`, `D_WAIT=0`).
 
+Commits (`git log --format='%h %ad %s' -- notes/`):
+
+```text
+a393e9e Wed Dec 16 16:20:05 2026 +0800 Measure the serialization of T4 Q3
+decb798 Wed Dec 16 15:41:56 2026 +0800 Predict the serialization of T4 Q3
+```
+
 ## Runs
 
 ```bash

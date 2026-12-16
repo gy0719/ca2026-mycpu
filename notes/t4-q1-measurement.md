@@ -4,6 +4,13 @@ The prediction in `notes/t4-q1.md` was pushed first at commit `e8c269f`; the gat
 `sim/task.mk` let the run start only then (`PREDICT T4.Q1: notes/t4-q1.md at e8c269f16b,
 pushed`). The run is of that commit.
 
+Commits (`git log --format='%h %ad %s' -- notes/`):
+
+```text
+3f8cdfc Wed Dec 16 12:35:03 2026 +0800 Measure the wait states of T4 Q1
+e8c269f Wed Dec 16 10:52:51 2026 +0800 Predict the wait states of T4 Q1
+```
+
 ## Command
 
 ```bash
@@ -60,13 +67,45 @@ Per instruction (243041 in the region):
   waits for its data, so they never reach MEM and are counted as hpm7 instead.
 - **hpm4 = 35000, unchanged as predicted**: a load waiting in MEM keeps its consumer in ID, but only
   one load-use bubble per stall reaches MEM.
-- **hpm8 = 28 instead of 32 (-4).** My model does not simulate the "other" cycles (the
-  serialization of the two marker `csrw mcountinhibit` and the bubbles around them), so I kept the
-  default run's 32. The region holds no other CSR instruction, and the idle cycles right before and
-  after both markers are the same in both retire logs (`idle 2`), so I have not located these 4
-  cycles yet. My guess, not checked: with the wait states, 4 cycles that were "other" overlap
-  with a wait, and the total also drops by 4, so they are not charged to another event; a
-  waveform around the markers would show where.
+- **hpm8 = 28 instead of 32 (-4): four serialization cycles that the I-side wait hides.** My
+  model does not simulate "other", so I kept the default run's 32. I located the 4 cycles with a
+  waveform of each run, recorded from the start marker on (`+trace-start`). I listed every cycle
+  in which `mhpmcounter10` (event 8, "other") counts, with what ID, EX and MEM hold:
+
+  | where the "other" cycles are (instruction waiting in ID) | default | `I_WAIT=3 D_WAIT=2` |
+  |---|---:|---:|
+  | behind the start marker `csrw mcountinhibit, zero` (`80002134`) | 2 | 2 |
+  | in `read_cycle` and `read_instret` (`rdcycleh`, `rdcycle`, ... `bne`, `ret`), 4 calls | 28 | 24 |
+  | before the stop marker `csrw mcountinhibit` (`80002010`, `80002014`) | 2 | 2 |
+  | total | 32 | **28** |
+
+  The program reads `mcycle` and `minstret` right after the start marker and right before the
+  stop marker, through four calls (`jal read_cycle` at `8000080c` and `800008e8`, `jal
+  read_instret` at `8000081c` and `800008f4`). Each function begins with a counter read
+  (`rdcycleh` at `80000044`, `rdinstreth` at `80000058`), and a CSR instruction waits in ID
+  until EX and MEM are empty. Around the first call:
+
+  ```text
+  default (time: ID EX MEM)                   I_WAIT=3 D_WAIT=2
+  38179: jal   -    134                       65569: jal   -    -
+  38181: -     jal  -                         65571: -     jal  -
+  38183: 044   -    jal   <- rdcycleh waits   65573: -     -    jal
+  38185: 044   -    -     (leaves)            65575: -     -    -      I-side wait
+  38187: 048   044  -                         65577: -     -    -      I-side wait
+                                              65579: 044   -    -     (leaves at once)
+  ```
+
+  - **Default:** the `jal` redirects from ID, and its target reaches ID two cycles later (after
+    one flush bubble). At that point the `jal` is still in MEM. So `rdcycleh` waits 1 cycle for it to commit, and that bubble is "other".
+  - **`I_WAIT=3`:** the target arrives 3 cycles later. By then the `jal` has committed and EX
+    and MEM are empty, so `rdcycleh` leaves ID at once. The cycle that it waited is now part of
+    the I-side wait of the redirect, which was counted as hpm6 anyway.
+
+  1 cycle × 4 calls = **4 cycles**. They disappear from the total as well, not only from hpm8
+  (hpm_cycles 605111 against 605115). My prediction added 3 I-side wait cycles to each redirect
+  on top of the default cycles, so it counted these 4 cycles twice. The other serialization
+  cycles of the functions (each CSR read waiting for the one before it, and the instruction after
+  the last one) are the same in both runs: 6 per call, besides this first wait.
 - **Program cycles: -20.** The program's own count (`perf: cycles`) reads `mcycle` inside the
   marker functions, so the hpm region is longer than the program's by a few instructions of those
   functions: 44 cycles without wait states, 60 with them. My prediction assumed this boundary did
@@ -80,9 +119,11 @@ Per instruction (243041 in the region):
   pc=800008f8 ...                        pc=800008f8 ...
   ```
 
-  So 16 more of the region's cycles fall outside the program's window: -4 (hpm8) - 16 = -20.
+  So 16 more of the region's cycles fall outside the program's window. With the 4 cycles of hpm8
+  above: -4 - 16 = -20.
 
-The CPI, the three wait-related events and every count of instructions are exact.
+The CPI, the three wait-related events and every count of instructions are exact, and both
+differences (hpm8 -4, program cycles -20) are located.
 
 ## Is a fetch depth of 4 enough for `I_WAIT=3`?
 
