@@ -38,6 +38,7 @@ alu-load   user     T4
 csrloop    privileged T4
 perf       privileged T3
 divcount   privileged T3
+storeloop  privileged T5
 vgatest    vga      T5
 nyancat    vga      T5
 qrcode-vga vga      T5
