@@ -1,0 +1,35 @@
+{
+ "schema": 2,
+ "student": "P76154820",
+ "email": "young60514@gmail.com",
+ "head": "c4b64fa5d699ef00dc2dbf75e49a66e77fdacbea",
+ "base": "e8c269f16bd508b88226946712b57281ae48d671",
+ "upstream": "f6c3ecaace1e825b2f5c93c25f03b35ae5e1f594",
+ "files": [
+  "5-soc/src/main/scala/mycpu/soc/Axi4LiteChecker.scala",
+  "5-soc/src/main/scala/mycpu/soc/Axi4LiteMaster.scala",
+  "5-soc/src/main/scala/mycpu/soc/Axi4LiteSlave.scala",
+  "5-soc/src/main/scala/mycpu/soc/Axi4LiteXbar.scala",
+  "5-soc/src/main/scala/mycpu/soc/Vga.scala"
+ ],
+ "change_sha256": "87aaf184f006284c8580eb304724f38d8f18d1f9061d12a746dd7232f55c4411",
+ "questions": [
+  {
+   "file": "5-soc/src/main/scala/mycpu/soc/Axi4LiteXbar.scala",
+   "line": 217,
+   "exercise": "5.2",
+   "quote": "  w_low := Mux(w_free, !io.high.aw.valid, w_owner)",
+   "prompt": "What does this line decide, and in which clock cycle does its value matter? Name a signal that reads it.",
+   "answer": "這行決定這個 cycle 要將哪個 master 的 AW/W 傳給 slave，若 bus 空閒則優先選 high，否則維持 w_owner，且 w_owner register 會讀取它。"
+  },
+  {
+   "file": "5-soc/src/main/scala/mycpu/soc/Vga.scala",
+   "line": 208,
+   "exercise": "5.7",
+   "quote": "    pixel_word := framebuffer.read(buffer_addr(front, fb_word))",
+   "prompt": "What does this line decide, and in which clock cycle does its value matter? Name a signal that reads it.",
+   "answer": "這行在 tick 為 true 的 cycle 從 framebuffer 讀取目前 pixel 所在的 word，供下個 cycle 使用，由 pixel_index 讀取它。"
+  }
+ ],
+ "answered_at": "2026-12-17T21:25:45+0800"
+}
