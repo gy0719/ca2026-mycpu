@@ -1,0 +1,34 @@
+{
+ "schema": 2,
+ "student": "P76154820",
+ "email": "young60514@gmail.com",
+ "head": "5f0b13e87f2fc685d0d5a4387efb1f53ca30213a",
+ "base": "c4b64fa5d699ef00dc2dbf75e49a66e77fdacbea",
+ "upstream": "f6c3ecaace1e825b2f5c93c25f03b35ae5e1f594",
+ "files": [
+  "software/programs/quiz-arith/routines.S",
+  "software/programs/quiz-enc/routines.S",
+  "software/programs/quiz-nn/routines.S",
+  "software/programs/quiz-sine/routines.S"
+ ],
+ "change_sha256": "d9285b904cf33b8f893a80afabadba5bf092d159c3835565b71e20e53ee913c5",
+ "questions": [
+  {
+   "file": "software/programs/quiz-arith/routines.S",
+   "line": 90,
+   "exercise": null,
+   "quote": "    slli    t1, a0, 1           # 2a",
+   "prompt": "What is this instruction for in your routine, and what would one call cost (more or fewer cycles, and why) without it?",
+   "answer": "這行就是把 a0 左移 1 位算出 2a 存進 t1，用來填 table[2]，也給後面的 add t2, t1, a0 算 3a。直接刪掉的話 t1 還是舊的值，後面會算錯。如果要修好，單純換成 add t1, a0, a0 的話 cycle 差不多；但如果不在這邊先算好共用，改成後面用到才重算，指令會變多，又少了中間幾行指令隔開緩衝、更容易卡住多等，每次呼叫就會花更多 cycle。"
+  },
+  {
+   "file": "software/programs/quiz-enc/routines.S",
+   "line": 86,
+   "exercise": null,
+   "quote": "    andi    t2, t2, 1           # off[11] alone",
+   "prompt": "Which registers does this instruction read and write here, and which rule of the calling convention must the routine keep around it?",
+   "answer": "這行讀跟寫的暫存器都只有 t2，後面的 1 是 immediate。它接著前面的 srli t2, a1, 11，把從 a1 移下來的 off[11] 留下來，再交給後面的 slli t2, t2, 20 和 or t0, t0, t2 併進 t0，最後跟 t1 一起併回 a0。照 calling convention，t2 跟 t0、t1 都是 caller-saved，所以這個 routine 可以直接改掉它們，不用先存到 stack 再還原；只要這些值還沒用完前別呼叫別的函式就好，這段也沒有呼叫，直接用沒問題。"
+  }
+ ],
+ "answered_at": "2026-12-18T20:44:01+0800"
+}
