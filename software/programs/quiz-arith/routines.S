@@ -14,7 +14,7 @@
     .type quiz_mulu, @function
 // One bit of the multiplier: when bit `mask` of the current group of b is set,
 // add a << shift to the product. a itself is never shifted: the shift amount is a
-// constant of the unrolled code.
+// constant of the unrolled code. (quiz_qmul15 uses it.)
 .macro MULU_BIT mask, shift
     andi    t1, a1, \mask
     beqz    t1, 1f
@@ -23,29 +23,71 @@
 1:
 .endm
 
-// One group of four bits, the bits 4 * g to 4 * g + 3 of b, which a1 holds
-// shifted down so that they are its four lowest bits.
-.macro MULU_GROUP g
-    MULU_BIT 1, (4 * \g)
-    MULU_BIT 2, (4 * \g + 1)
-    MULU_BIT 4, (4 * \g + 2)
-    MULU_BIT 8, (4 * \g + 3)
+// quiz_mulu reads b three bits at a time, digit d = bits 3d to 3d + 2, and adds
+// table[digit d] << 3d, where table[k] = k * a sits on the stack. v_d = b >> (3d - 2)
+// holds digit d at bits 2 to 4, so v_d & 28 is its byte offset in the table.
+// The work of three digits overlaps, so no instruction waits for the one just
+// before it: digit d is added, digit d + 1 is loaded, the offset of digit d + 2 is
+// computed. Registers: a0 the product, t3 a term, t6 = 4; the others alternate
+// between even and odd digits.
+// Digit d: v_{d+1} in vcur, its table address in rcur, table[digit d] in ld.
+.macro MULU_DIGIT d, vcur, vnext, ld, lnext, rcur, rnext
+    srli    \vnext, \vcur, 3       # v_{d+2}
+    slli    t3, \ld, (3 * \d)      # table[digit d] << 3d
+    lw      \lnext, 0(\rcur)       # table[digit d + 1]
+    andi    \rnext, \vnext, 28     # offset of digit d + 2
+    add     a0, a0, t3
+    bltu    \vcur, t6, .Lmulu_done # v_{d+1} < 4: no bit of b is left
+    add     \rnext, \rnext, sp
 .endm
 
 quiz_mulu:                      # a0 = a * b modulo 2^32, a = a0, b = a1
-    andi    t1, a1, 1           # bit 0 without a branch:
-    neg     t1, t1              #   t1 = 0 or 0xFFFFFFFF
-    and     t0, t1, a0          #   t0 = bit 0 ? a : 0
-    MULU_BIT 2, 1
-    MULU_BIT 4, 2
-    MULU_BIT 8, 3
-    .irp g, 1, 2, 3, 4, 5, 6, 7
-    srli    a1, a1, 4           # the next four bits of b
-    beqz    a1, .Lmulu_done     # nothing left to add
-    MULU_GROUP \g
-    .endr
+    addi    sp, sp, -32         # table[0..7] = 0, a, ..., 7a
+    slli    t1, a0, 1           # 2a
+    slli    t3, a0, 2           # 4a
+    andi    t0, a1, 7           # digit 0
+    sw      zero, 0(sp)
+    add     t2, t1, a0          # 3a
+    add     t4, t3, a0          # 5a
+    slli    t0, t0, 2
+    sw      a0, 4(sp)
+    add     t5, t3, t1          # 6a
+    sw      t1, 8(sp)
+    add     t1, t3, t2          # 7a
+    sw      t2, 12(sp)
+    sw      t3, 16(sp)
+    srli    a1, a1, 1           # v_1
+    sw      t4, 20(sp)
+    add     t0, t0, sp
+    sw      t5, 24(sp)
+    andi    t2, a1, 28          # offset of digit 1
+    sw      t1, 28(sp)
+    li      t6, 4
+    add     t2, t2, sp
+    lw      a0, 0(t0)           # the product so far: table[digit 0]
+    srli    a2, a1, 3           # digit 0, as MULU_DIGIT 0 without the add
+    lw      t4, 0(t2)
+    andi    t5, a2, 28
+    bltu    a1, t6, .Lmulu_done
+    add     t5, t5, sp
+    MULU_DIGIT 1, a2, a1, t4, t2, t5, t1
+    MULU_DIGIT 2, a1, a2, t2, t4, t1, t5
+    MULU_DIGIT 3, a2, a1, t4, t2, t5, t1
+    MULU_DIGIT 4, a1, a2, t2, t4, t1, t5
+    MULU_DIGIT 5, a2, a1, t4, t2, t5, t1
+    MULU_DIGIT 6, a1, a2, t2, t4, t1, t5
+    MULU_DIGIT 7, a2, a1, t4, t2, t5, t1
+    MULU_DIGIT 8, a1, a2, t2, t4, t1, t5
+    slli    t3, t4, 27          # digit 9, and digit 10 = bits 30 and 31
+    lw      t2, 0(t5)
+    add     a0, a0, t3
+    bltu    a2, t6, .Lmulu_done
+    slli    t3, t2, 30
+    addi    sp, sp, 32
+    add     a0, a0, t3
+    ret
 .Lmulu_done:
-    mv      a0, t0
+    addi    sp, sp, 32
     ret
     .size quiz_mulu, .-quiz_mulu
 
