@@ -71,11 +71,11 @@ quiz_rank:                      # a0 = p * 1197 + o, p = a0, o = a1
     .globl quiz_slot
     .type quiz_slot, @function
 quiz_slot:                      # a0 = quiz_states + 130 * i, i = a0
-    slli    t0, a0, 7           # 130 i = 128 i + 2 i
-    slli    a0, a0, 1
-    add     a0, a0, t0
     lui     t0, %hi(quiz_states)
-    addi    t0, t0, %lo(quiz_states)
+    slli    t1, a0, 7           # 130 i = 128 i + 2 i
+    slli    a0, a0, 1
+    addi    t0, t0, %lo(quiz_states)  # the address, three after its lui
+    add     a0, a0, t1
     add     a0, a0, t0
     ret
     .size quiz_slot, .-quiz_slot
@@ -83,26 +83,38 @@ quiz_slot:                      # a0 = quiz_states + 130 * i, i = a0
     .globl quiz_state_copy
     .type quiz_state_copy, @function
 quiz_state_copy:                # element dst = element src, dst = a0, src = a1 (even)
+    // The two addresses quiz_states + 130 * i, the steps of the two
+    // interleaved so that each value is used two or more instructions later.
     lui     t0, %hi(quiz_states)
+    slli    t1, a1, 7           # src: 128 * src
+    slli    t2, a1, 1           #      2 * src
     addi    t0, t0, %lo(quiz_states)
-    slli    t1, a0, 7           # dst address = quiz_states + 130 * dst
-    slli    a0, a0, 1
-    add     a0, a0, t1
-    add     a0, a0, t0
-    slli    t1, a1, 7           # src address = quiz_states + 130 * src
-    slli    a1, a1, 1
-    add     a1, a1, t1
-    add     a1, a1, t0
+    slli    t3, a0, 7           # dst: 128 * dst
+    add     a1, t1, t2          # src: 130 * src
+    slli    t4, a0, 1           # dst: 2 * dst
+    add     t3, t3, t0          # dst: quiz_states + 128 * dst
+    add     a1, a1, t0          # src address
+    add     a0, t3, t4          # dst address
     // 130 bytes = 32 words and one halfword; an even element starts at a
-    // multiple of 260, so both addresses are 4-byte aligned
-    .set    off, 0
-    .rept   32
-    lw      t2, off(a1)
-    sw      t2, off(a0)
+    // multiple of 260, so both addresses are 4-byte aligned. Eight loads,
+    // then the eight stores: each word is stored eight instructions after
+    // its load, so no load-use stall.
+    .irp g, 0, 1, 2, 3
+    .set    off, 32 * \g
+    .irp r, a2, a3, a4, a5, a6, a7, t5, t6
+    lw      \r, off(a1)
     .set    off, off + 4
     .endr
-    lh      t2, 128(a1)
-    sh      t2, 128(a0)
+    .if \g == 3
+    lh      t1, 128(a1)         # the last halfword
+    .endif
+    .set    off, 32 * \g
+    .irp r, a2, a3, a4, a5, a6, a7, t5, t6
+    sw      \r, off(a0)
+    .set    off, off + 4
+    .endr
+    .endr
+    sh      t1, 128(a0)
     ret
     .size quiz_state_copy, .-quiz_state_copy
 
@@ -189,21 +201,23 @@ quiz_net:                       # a0 = the sine of u in Q4.12, u = a0, tables at
     .type quiz_dfs, @function
 quiz_dfs:                       # a0 = sum over m = n..0 of (x ^ m), n = a0, x = a1
     // dfs(0, x) = x; dfs(n, x) = dfs(n - 1, x) + (x ^ n). Every level keeps ra
-    // and n in a frame of 16 bytes across the call; x stays in a1, which no
-    // level writes.
-    bnez    a0, 1f
-    mv      a0, a1
-    ret
-1:
+    // and x ^ n in a frame of 16 bytes across the call; x stays in a1, which
+    // no level writes. Only the last level takes the branch, and every value
+    // is used two or more instructions after the one that makes it, so that
+    // no pipeline stalls on it.
+    beqz    a0, .Ldfs_last
     addi    sp, sp, -16
-    sw      ra, 0(sp)
-    sw      a0, 4(sp)           # n
+    xor     t0, a0, a1          # x ^ n, kept for after the call
     addi    a0, a0, -1
+    sw      ra, 0(sp)
+    sw      t0, 4(sp)
     jal     ra, quiz_dfs        # a0 = dfs(n - 1, x)
     lw      t0, 4(sp)
-    xor     t0, t0, a1          # x ^ n
-    add     a0, a0, t0
     lw      ra, 0(sp)
     addi    sp, sp, 16
+    add     a0, a0, t0
+    ret
+.Ldfs_last:
+    mv      a0, a1              # dfs(0, x) = x
     ret
     .size quiz_dfs, .-quiz_dfs
