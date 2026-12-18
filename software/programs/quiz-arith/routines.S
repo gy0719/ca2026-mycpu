@@ -12,17 +12,6 @@
 
     .globl quiz_mulu
     .type quiz_mulu, @function
-// One bit of the multiplier: when bit `mask` of the current group of b is set,
-// add a << shift to the product. a itself is never shifted: the shift amount is a
-// constant of the unrolled code. (quiz_qmul15 uses it.)
-.macro MULU_BIT mask, shift
-    andi    t1, a1, \mask
-    beqz    t1, 1f
-    slli    t1, a0, \shift
-    add     t0, t0, t1
-1:
-.endm
-
 // quiz_mulu reads b three bits at a time, digit d = bits 3d to 3d + 2, and adds
 // table[digit d] << 3d, where table[k] = k * a sits on the stack. v_d = b >> (3d - 2)
 // holds digit d at bits 2 to 4, so v_d & 28 is its byte offset in the table.
@@ -93,35 +82,63 @@ quiz_mulu:                      # a0 = a * b modulo 2^32, a = a0, b = a1
 
     .globl quiz_qmul15
     .type quiz_qmul15, @function
+// The same table as quiz_mulu, with no branch: a and b fit in 16 bits, so the
+// product p = a * b fits in 32 bits and needs digits 0 to 4 of b (bits 0 to 14)
+// and bit 15 as a sign: b = (b mod 2^15) - 2^15 when b < 0.
 quiz_qmul15:                    # a0 = a * b in Q15, rounded, a tie away from zero
-    srai    t2, a1, 31          # t2 = b < 0 ? -1 : 0
-    xor     a1, a1, t2          # b = |b|, and a = -a when b was negative:
-    sub     a1, a1, t2          #   the product p = a * b does not change
-    xor     a0, a0, t2
-    sub     a0, a0, t2
-    srai    t2, a0, 31          # p < 0 only when a < 0 now (or p is 0)
-    lui     t0, 4               # t0 = 0x4000 (one half) + p, and one less when
-    add     t0, t0, t2          #   p < 0: then t0 >> 15 rounds a tie away from zero
-    andi    t1, a1, 1           # bit 0 of |b|: add a unshifted
-    beqz    t1, 1f
-    add     t0, t0, a0
-1:
-    MULU_BIT 2, 1               # bits 1 to 10 of |b|: andi reaches mask 1024
-    MULU_BIT 4, 2
-    MULU_BIT 8, 3
-    MULU_BIT 16, 4
-    MULU_BIT 32, 5
-    MULU_BIT 64, 6
-    MULU_BIT 128, 7
-    MULU_BIT 256, 8
-    MULU_BIT 512, 9
-    MULU_BIT 1024, 10
-    srli    a1, a1, 11          # bits 11 to 15 (|b| is at most 32768)
-    MULU_BIT 1, 11
-    MULU_BIT 2, 12
-    MULU_BIT 4, 13
-    MULU_BIT 8, 14
-    MULU_BIT 16, 15
+    addi    sp, sp, -32         # table[0..7] = 0, a, ..., 7a
+    slli    t1, a0, 1           # 2a
+    slli    t3, a0, 2           # 4a
+    slli    a2, a1, 2           # a2 to a6: the table offsets of digits 0 to 4
+    srli    a3, a1, 1
+    srli    a4, a1, 4
+    add     t2, t1, a0          # 3a
+    add     t4, t3, a0          # 5a
+    andi    a2, a2, 28
+    andi    a3, a3, 28
+    andi    a4, a4, 28
+    add     t5, t3, t1          # 6a
+    add     a2, a2, sp
+    add     a3, a3, sp
+    add     a4, a4, sp
+    add     t6, t3, t2          # 7a
+    sw      zero, 0(sp)
+    srli    a5, a1, 7
+    sw      a0, 4(sp)
+    srli    a6, a1, 10
+    sw      t1, 8(sp)
+    andi    a5, a5, 28
+    xor     t1, a0, a1          # p < 0 only when a and b differ in sign
+    andi    a6, a6, 28
+    sw      t2, 12(sp)
+    add     a5, a5, sp
+    srai    t1, t1, 31          #   t1 = -1 then, else 0 (p = 0 rounds to 0 anyway)
+    add     a6, a6, sp
+    sw      t3, 16(sp)
+    lui     t0, 4               # t0 = 0x4000 (one half), one less when p < 0:
+    slli    t2, a0, 15          #   then t0 >> 15 rounds a tie away from zero
+    sw      t4, 20(sp)
+    srai    a7, a1, 31          # a7 = b < 0 ? -1 : 0
+    sw      t5, 24(sp)
+    add     t0, t0, t1
+    sw      t6, 28(sp)
+    and     t2, t2, a7          # a << 15 when b < 0, else 0
+    lw      a2, 0(a2)           # table[digit d]
+    lw      a3, 0(a3)
+    lw      a4, 0(a4)
+    lw      a5, 0(a5)
+    lw      a6, 0(a6)
+    sub     t0, t0, t2          # bit 15 of b weighs -2^15
+    slli    a3, a3, 3           # table[digit d] << 3d
+    slli    a4, a4, 6
+    slli    a5, a5, 9
+    slli    a6, a6, 12
+    add     t0, t0, a2
+    add     a3, a3, a4
+    add     a5, a5, a6
+    addi    sp, sp, 32
+    add     t0, t0, a3
+    add     t0, t0, a5
     srai    a0, t0, 15          # an arithmetic shift: floor of t0 / 2^15
     ret
     .size quiz_qmul15, .-quiz_qmul15
