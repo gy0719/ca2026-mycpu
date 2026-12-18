@@ -15,12 +15,16 @@
     .globl quiz_f32_to_bf16
     .type quiz_f32_to_bf16, @function
 quiz_f32_to_bf16:               # a0 = the BF16 pattern of the binary32 pattern a0 (no NaN)
+    // u + u[16] + 0x7FFF, with 0x7FFF added as 0x8000 - 1: a carry into the
+    // kept half rounds up; a tie (low half 0x8000) carries only when u[16]
+    // is 1, to even. The three terms are independent, so that the stall
+    // pipeline waits less between them.
     srli    t0, a0, 16          # the lowest bit of the part kept, u[16]
+    lui     t1, 8               # 0x8000
+    addi    a0, a0, -1
     andi    t0, t0, 1
-    add     a0, a0, t0          # u + u[16] + 0x7FFF: a carry into the kept
-    lui     t1, 8               #   half rounds up; a tie (low half 0x8000)
-    addi    t1, t1, -1          #   carries only when u[16] is 1, to even
     add     a0, a0, t1
+    add     a0, a0, t0
     srli    a0, a0, 16          # drop the low half
     ret
     .size quiz_f32_to_bf16, .-quiz_f32_to_bf16
