@@ -1,0 +1,13 @@
+variant,workload,cycles,eligible_cycles,share
+Stall,dhrystone,449587,0,0.0000
+Stall,duremark,1610768,334420,0.2076
+Stall,qrcode-table-L,1279574,59188,0.0463
+Stall,qrcode-table-H,2110340,91157,0.0432
+Forward,dhrystone,341587,0,0.0000
+Forward,duremark,1264448,268800,0.2126
+Forward,qrcode-table-L,932500,48587,0.0521
+Forward,qrcode-table-H,1537221,75759,0.0493
+EarlyBranch,dhrystone,321582,0,0.0000
+EarlyBranch,duremark,1226249,239900,0.1956
+EarlyBranch,qrcode-table-L,912193,41040,0.0450
+EarlyBranch,qrcode-table-H,1508629,63766,0.0423

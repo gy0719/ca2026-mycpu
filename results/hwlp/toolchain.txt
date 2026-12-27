@@ -1,0 +1,15 @@
+MyCPU commit:   2fa9cfd9968dbf0dc6e327660d382062180373a6
+BASE_SHA:       a130418495c4bc17e0001d54fe5b377ad88f7a14
+CV32E40P tag:   cv32e40p_v1.8.3
+
+Timing parameters of every run in Sections 1 and 5:
+I_WAIT=0 D_WAIT=0 DIV_LATENCY=34 TICK_DIVISOR=1
+
+$ riscv-none-elf-gcc --version
+riscv-none-elf-gcc (xPack GNU RISC-V Embedded GCC x86_64) 15.2.0
+Copyright (C) 2025 Free Software Foundation, Inc.
+This is free software; see the source for copying conditions.  There is NO
+warranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+
+$ verilator --version
+Verilator 5.054 2026-11-01 rev v5.054

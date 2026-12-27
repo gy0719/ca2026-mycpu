@@ -1,0 +1,7 @@
+start,branch,function,body,entries,visits,executions,taken,cycles,eligible,reason,removable
+80000044,80000050,read_cycle,4,2,2,2,0,24,no,system instruction in body,
+80000058,80000064,read_instret,4,2,2,2,0,24,no,system instruction in body,
+800008a8,800008c4,Proc0,8,1500,1000,1000,1000,16500,no,control transfer in body,
+80000838,800008e4,Proc0,44,4501,500,500,499,43498,no,control transfer in body,
+80000b1c,80000b2c,strcpy,5,500,15500,15500,15000,138500,no,not a counted loop,
+80000b40,80000b54,strcmp,6,500,9500,10000,9500,126500,no,control transfer in body,

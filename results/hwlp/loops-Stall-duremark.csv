@@ -1,0 +1,34 @@
+start,branch,function,body,entries,visits,executions,taken,cycles,eligible,reason,removable
+800000d4,800000e0,du_bench_list,4,400,6540,6912,6540,67688,no,control transfer in body,
+800000f4,80000104,du_bench_list,5,400,12400,12800,12400,114000,no,not a counted loop,
+800000c8,80000114,du_bench_list,20,20,400,400,380,189992,no,control transfer in body,
+80000134,80000164,du_bench_list,13,620,18600,19220,18600,334460,no,control transfer in body,
+80000124,80000168,du_bench_list,18,20,620,620,600,338760,no,control transfer in body,
+8000017c,800001a8,du_bench_list,12,620,18600,19220,18600,308660,no,control transfer in body,
+8000016c,800001ac,du_bench_list,17,20,620,620,600,312960,no,control transfer in body,
+800001dc,800001e8,read_cycle,4,6,6,6,0,72,no,system instruction in body,
+800001f0,800001fc,read_instret,4,2,2,2,0,24,no,system instruction in body,
+80000590,800005a4,main,6,21,20,20,19,220,no,control transfer in body,
+800005f0,80000610,main,9,21,20,20,19,360,no,control transfer in body,
+80000668,80000688,main,9,21,20,20,19,360,no,control transfer in body,
+8000082c,8000083c,du_bench_matrix,5,200,2000,2000,1800,20000,yes,,1
+80000828,80000844,du_bench_matrix,8,20,200,200,180,21360,yes,,1
+8000085c,80000870,du_bench_matrix,6,200,2000,2000,1800,19800,yes,,1
+80000854,8000087c,du_bench_matrix,11,20,200,200,180,21380,yes,,1
+80000894,800008a0,du_bench_matrix,4,200,2000,2000,1800,14000,yes,,1
+80000890,800008a8,du_bench_matrix,7,20,200,200,180,15360,yes,,1
+800008d0,800008e8,du_bench_matrix,7,2000,20000,20000,18000,216000,yes,,1
+800008c0,800008fc,du_bench_matrix,16,200,2000,2000,1800,239600,yes,,2
+800008b4,80000908,du_bench_matrix,22,20,200,200,180,241360,no,third level,
+80000914,80000920,du_bench_matrix,4,200,2000,2000,1800,14000,yes,,1
+80000910,80000928,du_bench_matrix,7,20,200,200,180,15360,yes,,1
+80000934,80000944,du_bench_matrix,5,200,2000,2000,1800,20000,yes,,1
+80000930,8000094c,du_bench_matrix,8,20,200,200,180,21360,yes,,1
+80000988,80000a0c,du_state_run,34,8900,1950,5374,1950,185690,no,control transfer in body,
+800009a8,80000a60,du_state_run,47,9759,4876,1091,1091,192659,no,control transfer in body,
+800009d4,80000a74,du_state_run,41,8150,1774,2736,0,185635,no,control transfer in body,
+800009e8,80000a8c,du_state_run,42,5414,5414,3600,3600,204019,no,control transfer in body,
+80000abc,80000adc,du_state_run,9,1619,3469,1988,1850,39171,no,control transfer in body,
+80000abc,80000b08,du_state_run,20,5564,3469,2247,137,56741,no,control transfer in body,
+80000cdc,80000cfc,du_bench_state,9,20,1800,1813,1800,23869,no,control transfer in body,
+80000d24,80000d44,du_bench_state,9,20,1800,1813,1800,23869,no,control transfer in body,
