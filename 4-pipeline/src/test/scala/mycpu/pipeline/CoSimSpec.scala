@@ -14,7 +14,8 @@ import org.scalatest.flatspec.AnyFlatSpec
   * built for `rv32im_zicsr` (the T3-06 programs and `jit` among them), a C program built without
   * M, and the 500 random programs of VER-05 with M and CSR instructions. The long C programs are
   * compared whole by `make cosim-programs`. `-Dmycpu.t4.seeds=<n>` changes the number of random
-  * programs (`make test SEEDS=<n>`); `make cosim-random` runs them alone.
+  * programs (`make test SEEDS=<n>`); `make cosim-random` runs them alone, and with `COSIM_HWLP=1`
+  * (`-Dmycpu.t4.cosimHwlp=1`) they have hardware loops in them.
   */
 class CoSimSpec extends AnyFlatSpec with ChiselSim {
 
@@ -33,7 +34,9 @@ class CoSimSpec extends AnyFlatSpec with ChiselSim {
       simulate(T4.top(variant)) { c =>
         var (records, cycles, csrs, divisions) = (0L, 0L, 0L, 0L)
         for (seed <- CoSimSpec.seeds) {
-          val result = CoSim2.check(c, T4.randomProgram(seed.toLong), T4.model)
+          val result =
+            if (CoSimSpec.hwlp) CoSim2.check(c, T4.hwlpProgram(seed.toLong), T4.hwlpModel)
+            else CoSim2.check(c, T4.randomProgram(seed.toLong), T4.model)
           result.mismatch.foreach(m => fail(s"seed $seed: $m"))
           assert(result.exit.contains(0), s"seed $seed: exit ${result.exit}")
           records += result.records
@@ -55,6 +58,9 @@ object CoSimSpec {
 
   /** Random programs per variant: the 500 of VER-05 unless `-Dmycpu.t4.seeds=<n>` (and `seedFirst`) say otherwise. */
   val seeds: Range = CoSimSeeds(4)
+
+  /** Whether the random programs have hardware loops (`make cosim-random COSIM_HWLP=1`). */
+  val hwlp: Boolean = sys.props.get("mycpu.t4.cosimHwlp").contains("1")
 
   /** Whether a record is of a division that retired. */
   def division(r: IssRetire): Boolean =

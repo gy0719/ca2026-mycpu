@@ -7,7 +7,9 @@
 #                VER-05 or T5's 20; `make cosim-random`: default 500)
 #   SEED_FIRST   the first seed (default 0), so CI can split the 500 into ranges (SEED_FIRST=0
 #                SEEDS=250, then SEED_FIRST=250 SEEDS=250)
-#   SEED_PROPS   the sbt options of the two, for the includer's `make test`
+#   COSIM_HWLP   1 (T4 only; default 0) puts hardware loops into the random programs of its CoSimSpec,
+#                which then need a core with them
+#   SEED_PROPS   the sbt options of these, for the includer's `make test`
 #
 #   make cosim-random   the random programs alone, through CoSim2 against the golden model: the
 #                       spec's test whose name has mycpu.common.CoSimSeeds.testName (read from
@@ -28,7 +30,17 @@ ifneq ($(shell printf '%s\n' $(call sq,$(SEED_FIRST)) | grep -Ec '^(0|[1-9][0-9]
 $(error SEED_FIRST must be a seed number (0 or more), not '$(SEED_FIRST)')
 endif
 endif
-SEED_PROPS := $(if $(SEEDS),-Dmycpu.t$(TASK_NUM).seeds=$(SEEDS)) $(if $(SEED_FIRST),-Dmycpu.t$(TASK_NUM).seedFirst=$(SEED_FIRST))
+COSIM_HWLP ?= 0
+ifneq ($(words $(COSIM_HWLP))$(filter-out 0 1,$(COSIM_HWLP)),1)
+$(error COSIM_HWLP must be 0 or 1, not '$(COSIM_HWLP)')
+endif
+ifeq ($(COSIM_HWLP),1)
+ifneq ($(TASK_NUM),4)
+$(error COSIM_HWLP=1 is for T4: no other task has hardware loops)
+endif
+endif
+COSIM_HWLP_PROP := $(if $(filter 1,$(COSIM_HWLP)),-Dmycpu.t$(TASK_NUM).cosimHwlp=1)
+SEED_PROPS := $(if $(SEEDS),-Dmycpu.t$(TASK_NUM).seeds=$(SEEDS)) $(if $(SEED_FIRST),-Dmycpu.t$(TASK_NUM).seedFirst=$(SEED_FIRST)) $(COSIM_HWLP_PROP)
 
 COSIM_SEEDS_SCALA := $(ROOT)/common/src/main/scala/mycpu/common/CoSimSeeds.scala
 COSIM_RANDOM_TEST := $(shell sed -n 's/^ *val testName *= *"\([^"]*\)" *$$/\1/p' $(COSIM_SEEDS_SCALA))
@@ -54,7 +66,7 @@ COSIM_RANDOM_LOG := $(BUILD)/cosim-random-t$(TASK_NUM).log
 # would pass without running any program.
 cosim-random: check-bootcamp $(addprefix software-,$(ARCHS))
 	@set -o pipefail; cd $(ROOT) && $(SBT) -batch -Dmycpu.build=$(BUILD) -Dmycpu.t$(TASK_NUM).seeds=$(or $(SEEDS),500) \
-	    $(if $(SEED_FIRST),-Dmycpu.t$(TASK_NUM).seedFirst=$(SEED_FIRST)) \
+	    $(if $(SEED_FIRST),-Dmycpu.t$(TASK_NUM).seedFirst=$(SEED_FIRST)) $(COSIM_HWLP_PROP) \
 	    "$(TASK_PROJECT)/testOnly $(COSIM_RANDOM_SPEC) -- $(if $(strip $(COSIM_VARIANTS)),$(foreach v,$(COSIM_VARIANTS),-z \"$(v) pipeline should $(COSIM_RANDOM_TEST)\"),-z \"$(COSIM_RANDOM_TEST)\")" \
 	    2>&1 | tee $(COSIM_RANDOM_LOG)
 	@grep -q 'Tests: succeeded $(COSIM_RANDOM_TESTS), failed 0,' $(COSIM_RANDOM_LOG) || \

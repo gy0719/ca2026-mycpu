@@ -85,6 +85,13 @@ object T4 {
   def randomProgram(seed: Long): MemImage =
     randomImages.getOrElseUpdate(seed, asm(RandomProgramX(seed, m = true, csr = true)))
 
+  /** The same programs with hardware loops in them, and the golden model that runs them. */
+  def hwlpProgram(seed: Long): MemImage = {
+    val source = RandomProgramX(seed, m = true, csr = true, hwlp = true)
+    MemImage(AsmX.assemble(source, xcvhwlp = true))
+  }
+  val hwlpModel: IssSample => Iss = T3.model(hwlp = true)
+
   /** Runs the C programs `names` (their `rv32im_zicsr` builds unless `arch` says otherwise) and the
     * random programs of `seeds` on `c` against the golden model (`newModel`, T4's by default); fails on the first difference or
     * an unexpected exit code. Returns the results of the C programs, by name.

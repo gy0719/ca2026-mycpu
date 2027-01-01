@@ -9,6 +9,8 @@ import mycpu.csrtrap.{ClintModel, IssCsr, T3}
 import org.scalatest.flatspec.AnyFlatSpec
 import riscv.{Reg, Rv32i}
 
+import java.util.stream.LongStream
+
 /** The hardware loops in the golden model, by the rules of `docs/hwlp/spec.md`. No RTL is run.
   *
   * Programs run in [[T3.frame]], whose handler counts traps in `s4`, leaves the last `mcause` and
@@ -328,6 +330,49 @@ class IssHwlpSpec extends AnyFlatSpec {
     // words that trap do not break a constraint: an ecall, a compressed instruction and a dret
     val traps = new Run("cv.setupi 0, 2, end; ecall; .word 0x00010001; .word 0x7b200073; nop; end: nop").traps
     assert(traps.map(_.r.trap.get.cause) == Seq.fill(2)(Seq(Trap.EcallM, Trap.Illegal, Trap.Illegal)).flatten)
+  }
+
+  "the random programs with hardware loops" should "run to their ecall and break no constraint" in {
+    // what each loop was: how it was set up, its level, count, distance to the body and size, and
+    // the distance from its end to that of the loop around it
+    case class Loop(form: String, level: Int, count: Long, before: Long, size: Long, behind: Option[Long])
+    def run(seed: Long): Set[Loop] = {
+      val iss   = T4.hwlpModel(IssSample.Model).load(T4.hwlpProgram(seed))
+      val found = Set.newBuilder[Loop]
+      var traps = Seq[Trap]()
+      var steps = 0
+      while (!iss.done && steps < 100000) {
+        val r =
+          try iss.step()
+          catch { case e: HwLoopException => fail(s"seed $seed: ${e.getMessage}") }
+        steps += 1
+        traps ++= r.trap
+        for (i <- AsmX.decodeExt(r.inst, xcvhwlp = true) if Set("cv.setupi", "cv.setup", "cv.count")(i.name)) {
+          val (loop, outer) = (iss.hwLoop(i.rs2), iss.hwLoop(1))
+          val behind        = Option.when(i.rs2 == 0 && outer.active)(outer.end - loop.end)
+          found += Loop(i.name, i.rs2, loop.count, (loop.start - r.nextPc) / 4, (loop.end - loop.start) / 4, behind)
+        }
+      }
+      assert(iss.exit.contains(0) && traps.map(_.cause) == Seq(Trap.EcallM), s"seed $seed: $traps after $steps steps")
+      assert(!iss.hwLoop(0).active && !iss.hwLoop(1).active, s"seed $seed")
+      found.result()
+    }
+    val loops = LongStream.range(0, 10000).parallel().mapToObj[Set[Loop]](s => run(s)).reduce(Set[Loop](), _ ++ _)
+    for (form <- Seq("cv.setupi", "cv.setup", "cv.count"); level <- 0 to 1) {
+      val these = loops.filter(l => l.form == form && l.level == level)
+      assert(these.map(_.count) == (0L to 9L).toSet, s"$form $level")
+      assert(these.map(_.before) == (if (form == "cv.count") (0L to 5L).toSet else Set(0L)), s"$form $level")
+      assert(these.map(_.size).min == 3 && these.map(_.size).max == 30, s"$form $level")
+    }
+    assert(loops.flatMap(_.behind) == Set(8L, 12L, 16L), "the ends of a nest")
+  }
+
+  they should "be the programs without hardware loops, with the loops added" in {
+    for (seed <- 0L until 200L) {
+      val plain = RandomProgramX(seed, m = true, csr = true).linesIterator.toSeq.tail // without the header
+      val loops = RandomProgramX(seed, m = true, csr = true, hwlp = true).linesIterator
+      assert(plain.forall(line => loops.contains(line)), s"seed $seed") // in this order: an iterator
+    }
   }
 
   "the kernels with hardware loops" should "print the expected output" in {
