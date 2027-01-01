@@ -32,7 +32,7 @@
 # build/t4-stall-div66/, build/t4-forward-i2-d1/, ...).
 #
 # HWLP=1 (default 0) also runs the programs with hardware loops (MANIFEST class hwlp) in
-# `make test-programs`.
+# `make test-programs`, and gives the golden model of `make cosim-programs` the hardware loops.
 #
 # ARCH=rv32im_zicsr (the default) runs the programs built with hardware multiply and divide;
 # ARCH=rv32i_zicsr the builds without M. `make bench` runs both.
@@ -109,7 +109,8 @@ TASK_MUTANT_SOURCES := $(CURDIR)/src/test/scala/mycpu/pipeline/Mutants.scala \
 TASK_ELF          := jit
 TASK_CLASSES      := $(if $(filter 1,$(HWLP)),user privileged hwlp)
 # T3's checker and golden model (the ISA is T3's), with this system's tick divisor
-TASK_COSIM_CHECK  := pipeline/Test/runMain mycpu.csrtrap.RetireLogCheck --tick=$(TICK_DIVISOR)
+TASK_COSIM_CHECK  := pipeline/Test/runMain mycpu.csrtrap.RetireLogCheck --tick=$(TICK_DIVISOR)$(if \
+                     $(filter 1,$(HWLP)), --hwlp)
 
 MUTANTS := sra no-forward-mem no-flush mtip-bit5
 

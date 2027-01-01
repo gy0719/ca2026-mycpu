@@ -212,7 +212,8 @@ case class IssRetire(
       Option.when(halt.isEmpty && nextPc != ((pc + 4) & 0xffffffffL))(f"pc <- 0x$nextPc%08x"),
       halt.map(h => s"halt: $h")
     ).flatten
-    val text = if (trap.exists(_.interrupt)) "(interrupt)" else AsmX.disassemble(inst, pc)
+    // a hardware loop instruction retires only where Xcvhwlp exists; elsewhere its word is illegal
+    val text = if (trap.exists(_.interrupt)) "(interrupt)" else AsmX.disassemble(inst, pc, xcvhwlp = retired)
     f"$pc%08x  $inst%08x  $text%-24s ${effects.mkString(", ")}".trim
   }
 }
@@ -261,7 +262,10 @@ object IssRetire {
   *     (`mycpu.csrtrap.IssCsr`). A model with `zicsr` and without them throws at its first step
   *     (the counters count in every step);
   *   - `zifencei`: `fence.i` (a no-op: the model has no caches);
-  *   - `mtvecReset`: the reset value of `mtvec` (T3-02).
+  *   - `mtvecReset`: the reset value of `mtvec` (T3-02);
+  *   - `xcvhwlp`: the hardware loops of CV32E40P ([[HwLoops]], `docs/hwlp/spec.md`). Without it
+  *     their instructions and CSRs do not exist. A program that breaks one of their constraints
+  *     stops the model with an [[HwLoopException]].
   */
 case class IssConfig(
     m: Boolean = false,
@@ -269,7 +273,8 @@ case class IssConfig(
     zifencei: Boolean = true,
     mtvecReset: Long = MemMap.ramBase,
     mulDiv: Option[IssConfig.MulDiv] = None,
-    machine: Option[IssMachine] = None
+    machine: Option[IssMachine] = None,
+    xcvhwlp: Boolean = false
 ) {
   require(m || mulDiv.isEmpty, "mulDiv is given, but the M extension is off (m = false)")
   require(zicsr || machine.isEmpty, "machine is given, but Zicsr is off (zicsr = false)")
@@ -585,7 +590,8 @@ class Iss(
 
   // machine-mode state (T3), and its rules, which the configuration supplies (see IssMachine)
   private val st                       = new MachineState(config.mtvecReset)
-  private var ownTime                  = 0L // what `time` reads without a CLINT
+  private val loops                    = new HwLoops // with Xcvhwlp
+  private var ownTime                  = 0L          // what `time` reads without a CLINT
   private lazy val machine: IssMachine = config.machine.getOrElse {
     throw new IllegalStateException(
       "the program needs a rule of Zicsr, traps or counters, and this model has Zicsr without them: " +
@@ -603,6 +609,9 @@ class Iss(
   def halted: Option[Halt]   = _halted
   def reg(n: Int): Long      = x(n) & 0xffffffffL
   def regs: IndexedSeq[Long] = (0 until 32).map(reg)
+
+  /** The registers of hardware loop `l` (0 or 1). */
+  def hwLoop(l: Int): HwLoop = loops(l)
 
   /** `mtime`, as the model guesses it: the CLINT's, or without one a count of steps. */
   def mtime: Long = clint.fold(ownTime)(_.mtime)
@@ -701,6 +710,7 @@ class Iss(
     case Csr.Mstatus | Csr.Misa | Csr.Mie | Csr.Mtvec | Csr.Mstatush | Csr.Mcountinhibit => true
     case Csr.Mscratch | Csr.Mepc | Csr.Mcause | Csr.Mtval | Csr.Mip                      => true
     case a if a >= Csr.mhpmevent(3) && a <= Csr.mhpmevent(31)                            => true
+    case a if HwLoops.isCsr(a)                                                           => config.xcvhwlp
     case a                                                                               => Iss.counterOf(a).isDefined
   })
 
@@ -739,7 +749,8 @@ class Iss(
       case a if a >= Csr.mhpmevent(3) && a <= Csr.mhpmevent(31) =>
         val n = a - Csr.Mcountinhibit // mhpmevent<n> is n above mcountinhibit
         if (Counters.isHpm(n)) st.hpmEvent(n) else 0
-      case a =>
+      case a if HwLoops.isCsr(a) => loops.csr(a).get
+      case a                     =>
         Iss.counterOf(a).fold(0L) { n => // else the ID registers, mstatush
           val v = counterValue(n)
           u32(if (Iss.highHalf(a)) v >>> 32 else v)
@@ -813,7 +824,8 @@ class Iss(
 
   private def decode(word: Long): Option[Inst] = decoded.getOrElseUpdate(
     word,
-    AsmX.decodeExt(word) match {
+    AsmX.decodeExt(word, config.xcvhwlp) match {
+      case Some(i) if AsmX.isHwlp(i.name) => Some(i)                      // decoded only with Xcvhwlp
       case Some(i) if AsmX.isM(i.name)    => Option.when(config.m)(i)
       case Some(i) if i.name == "fence.i" => Option.when(config.zifencei)(i)
       case Some(i)                        => Option.when(config.zicsr)(i) // Zicsr, mret, wfi
@@ -836,7 +848,7 @@ class Iss(
     wroteCycle = false
     wroteInstret = false
     val inhibit = st.mcountinhibit // the value before the step: IssMachine.counts decides with it
-    val r       = interrupt().getOrElse(fetchAndExecute())
+    val r       = interrupt().getOrElse(if (config.xcvhwlp) executeInLoops() else fetchAndExecute())
     // the model counts one cycle per step (without Zicsr, nothing can read or change the counters)
     val (cycle, instret) =
       if (config.zicsr) machine.counts(inhibit, r.retired, wroteCycle, wroteInstret) else (true, r.retired)
@@ -871,6 +883,21 @@ class Iss(
         case None    => except(_pc, word, Trap.Illegal, word)
         case Some(i) => execute(_pc, word, i)
       }
+  }
+
+  /** Executes the instruction at `pc` with the hardware loops: the constraints are checked before
+    * it, and if it retires as the last one of a body, the loop decides the next pc. A trap leaves
+    * the counts as they are (`docs/hwlp/spec.md`, rules 2, 4 and 6).
+    */
+  private def executeInLoops(): IssRetire = {
+    val pc = _pc
+    loops.check(pc, instructionAt(pc).flatMap(decode))
+    val ending = loops.ending(pc)
+    val r      = fetchAndExecute()
+    ending.filter(_ => r.retired).fold(r) { l =>
+      _pc = loops.endIteration(l, pc)
+      r.copy(nextPc = _pc)
+    }
   }
 
   private def execute(pc: Long, word: Long, i: Inst): IssRetire = {
@@ -930,6 +957,7 @@ class Iss(
         advance()
       case name if AsmX.isCsr(name)     => csrInstruction(pc, word, i, (v, c) => retire(pc + 4, v, csr = c))
       case name if AsmX.isM(name)       => retire(pc + 4, mulDiv(name, a, b))
+      case name if AsmX.isHwlp(name)    => loops.setup(i, pc, u32(a)); advance()
       case name if Rv32i.isAluImm(name) => retire(pc + 4, IsaSim.alu(name.filterNot(_ == 'i'), a, i.imm)) // addi -> add
       case name                         => retire(pc + 4, IsaSim.alu(name, a, b))
     }

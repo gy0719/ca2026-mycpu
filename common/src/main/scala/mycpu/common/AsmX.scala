@@ -40,6 +40,13 @@ object Csr {
   def mhpmcounterh(n: Int): Int = 0xb80 + n
   def mhpmevent(n: Int): Int    = 0x320 + n
 
+  /** The registers of hardware loop `l` (0 or 1). They exist only with Xcvhwlp, so they are not in
+    * `byName`.
+    */
+  def lpstart(l: Int): Int = 0xcc0 + 4 * l
+  def lpend(l: Int): Int   = 0xcc1 + 4 * l
+  def lpcount(l: Int): Int = 0xcc2 + 4 * l
+
   /** name -> address, for every CSR above and the hpm counters and events. */
   val byName: Map[String, Int] = Map(
     "mvendorid"     -> Mvendorid,
@@ -94,6 +101,11 @@ object Csr {
   * a `uimm` operand is a number from 0 to 31; M operands are registers. A label in front of a
   * rewritten instruction is kept. Rewritten instructions are data to `riscv.Asm`, so `Asm.padded`
   * would not pad after them, and `AsmX` offers no padded form.
+  *
+  * With `xcvhwlp`, and only then, it also knows the eight hardware loop instructions of CV32E40P
+  * (`docs/hwlp/spec.md`, rule 1), written as in its manual: `cv.setupi L, uimmL, uimmS`. An
+  * operand that is a distance is a number of instructions, or an expression with a label, which
+  * stands for the distance from the instruction to that label.
   */
 object AsmX {
   private val mOps = Seq("mul", "mulh", "mulhsu", "mulhu", "div", "divu", "rem", "remu")
@@ -103,6 +115,13 @@ object AsmX {
 
   /** The fixed words: `mret`, `wfi` and `fence.i` (with zero operands). */
   val fixed: Map[String, Long] = Map("mret" -> 0x30200073L, "wfi" -> 0x10500073L, "fence.i" -> 0x0000100fL)
+
+  /** The hardware loop instructions; the funct4 of each is its index. */
+  private val hwlpOps =
+    Seq("cv.starti", "cv.start", "cv.endi", "cv.end", "cv.counti", "cv.count", "cv.setupi", "cv.setup")
+
+  /** Whether `name` is a hardware loop instruction. */
+  def isHwlp(name: String): Boolean = hwlpOps.contains(name)
 
   /** Whether `name` is an M instruction. */
   def isM(name: String): Boolean = mOps.contains(name)
@@ -126,14 +145,31 @@ object AsmX {
     (csr.toLong << 20) | (src.toLong << 15) | (f3.toLong << 12) | (rd.toLong << 7) | 0x73
   }
 
+  /** The word of hardware loop instruction `name` of loop `l`; `rs1` is the rs1 field (the `uimmS`
+    * of `cv.setupi`), and a field that the instruction does not use must be 0.
+    */
+  def encodeHwlp(name: String, l: Int, rs1: Int, uimmL: Int): Long = {
+    val f4 = hwlpOps.indexOf(name)
+    require(f4 >= 0, s"not a hardware loop instruction: $name")
+    require(l == 0 || l == 1, s"$name: there is no hardware loop $l")
+    require(rs1 >= 0 && rs1 < 32 && uimmL >= 0 && uimmL < 4096, s"$name: operand out of range")
+    require(hwlpFieldsLegal(f4, rs1, uimmL), s"$name: a field that it does not use is not 0")
+    (uimmL.toLong << 20) | (rs1.toLong << 15) | (4L << 12) | (f4.toLong << 8) | (l.toLong << 7) | 0x2b
+  }
+
+  /** Up to funct4 5, the even ones do not use rs1 and the odd ones do not use uimmL. */
+  private def hwlpFieldsLegal(f4: Int, rs1: Int, uimmL: Int): Boolean =
+    f4 >= 6 || (if (f4 % 2 == 0) rs1 == 0 else uimmL == 0)
+
   private def bits(w: Long, hi: Int, lo: Int): Int = ((w >>> lo) & ((1L << (hi - lo + 1)) - 1)).toInt
 
   /** The instruction of `word` among those `AsmX` adds, or None. An M instruction has its
     * registers in `rd`, `rs1` and `rs2`; a CSR instruction has the CSR address in `imm` and rs1 (or
     * `uimm`) in `rs1`; `mret`, `wfi` and `fence.i` have no operands (`fence.i` ignores its fields,
-    * as `fence` does).
+    * as `fence` does). With `xcvhwlp`, a hardware loop instruction has the number of its loop in
+    * `rs2`, `uimmL` in `imm` and rs1 (or `uimmS`) in `rs1`.
     */
-  def decodeExt(word: Long): Option[Inst] = {
+  def decodeExt(word: Long, xcvhwlp: Boolean = false): Option[Inst] = {
     val w  = word & 0xffffffffL
     val f3 = bits(w, 14, 12)
     val rd = bits(w, 11, 7)
@@ -144,34 +180,56 @@ object AsmX {
       case 0x73 if w == fixed("mret") => Some(Inst("mret"))
       case 0x73 if w == fixed("wfi")  => Some(Inst("wfi"))
       case 0x0f if f3 == 1            => Some(Inst("fence.i"))
-      case _                          => None
+      case 0x2b if xcvhwlp && f3 == 4 =>
+        val (f4, rs1, uimmL) = (bits(w, 11, 8), bits(w, 19, 15), bits(w, 31, 20))
+        Option.when(f4 < 8 && hwlpFieldsLegal(f4, rs1, uimmL))(
+          Inst(hwlpOps(f4), rs1 = rs1, rs2 = bits(w, 7, 7), imm = uimmL)
+        )
+      case _ => None
     }
   }
 
   /** `word` decoded as RV32I or as one of the instructions `AsmX` adds; None if it is neither. */
-  def decode(word: Long): Option[Inst] = decodeExt(word).orElse(Rv32i.decode(word))
+  def decode(word: Long, xcvhwlp: Boolean = false): Option[Inst] =
+    decodeExt(word, xcvhwlp).orElse(Rv32i.decode(word))
 
   /** `word` as assembly, as `Rv32i.disassemble` shows it, with the added instructions too. */
-  def disassemble(word: Long, pc: Long = 0): String = decodeExt(word) match {
+  def disassemble(word: Long, pc: Long = 0, xcvhwlp: Boolean = false): String = decodeExt(word, xcvhwlp) match {
     case None                   => Rv32i.disassemble(word, pc)
     case Some(i) if isM(i.name) => s"${i.name} ${Reg.names(i.rd)}, ${Reg.names(i.rs1)}, ${Reg.names(i.rs2)}"
     case Some(i) if i.name.endsWith("i") && isCsr(i.name) =>
       s"${i.name} ${Reg.names(i.rd)}, ${Csr.name(i.imm)}, ${i.rs1}"
-    case Some(i) if isCsr(i.name) => s"${i.name} ${Reg.names(i.rd)}, ${Csr.name(i.imm)}, ${Reg.names(i.rs1)}"
-    case Some(i)                  => i.name
+    case Some(i) if isCsr(i.name)  => s"${i.name} ${Reg.names(i.rd)}, ${Csr.name(i.imm)}, ${Reg.names(i.rs1)}"
+    case Some(i) if isHwlp(i.name) =>
+      val operands = i.name match {
+        case "cv.start" | "cv.end" | "cv.count" => Seq(Reg.names(i.rs1))
+        case "cv.setupi"                        => Seq(i.imm, i.rs1)
+        case "cv.setup"                         => Seq(Reg.names(i.rs1), i.imm)
+        case _                                  => Seq(i.imm)
+      }
+      s"${i.name} ${i.rs2}, ${operands.mkString(", ")}"
+    case Some(i) => i.name
   }
 
   /** The memory image of `source` assembled for `base` (see `riscv.Asm`). */
   def apply(source: String, base: Long = MemMap.ramBase): Seq[Long] = assemble(source, base).words
 
   /** `source` assembled for `base`, with the added instructions rewritten first. */
-  def assemble(source: String, base: Long = MemMap.ramBase): Program = Asm.assemble(rewrite(source), base)
+  def assemble(source: String, base: Long = MemMap.ramBase, xcvhwlp: Boolean = false): Program =
+    if (!xcvhwlp) Asm.assemble(rewrite(source), base)
+    else {
+      val loops = new HwlpStatements
+      loops.finish(Asm.assemble(rewrite(source, loops.rewrite), base))
+    }
 
   /** `source` with every added instruction replaced by a `.word` of its encoding. */
-  def rewrite(source: String): String =
+  def rewrite(source: String): String = rewrite(source, (_, _) => None)
+
+  /** As above; `more` gives the replacement of a statement `op args` that only it knows. */
+  private def rewrite(source: String, more: (String, List[String]) => Option[String]): String =
     source.linesIterator.zipWithIndex
       .map { case (line, n) =>
-        try rewriteLine(line)
+        try rewriteLine(line, more)
         catch {
           case e: IllegalArgumentException =>
             throw new IllegalArgumentException(s"line ${n + 1}: ${e.getMessage}: $line", e)
@@ -200,21 +258,66 @@ object AsmX {
     (out.toSeq, line.substring(i.min(line.length)))
   }
 
-  private def rewriteLine(line: String): String = {
+  private def rewriteLine(line: String, more: (String, List[String]) => Option[String]): String = {
     val (stmts, comment) = split(line)
-    val rewritten        = stmts.map(rewriteStatement)
+    val rewritten        = stmts.map(rewriteStatement(_, more))
     if (rewritten == stmts) line else rewritten.mkString(";") + comment
   }
 
-  private def rewriteStatement(stmt: String): String = stmt match {
+  private def rewriteStatement(stmt: String, more: (String, List[String]) => Option[String]): String = stmt match {
     case labelDef(label, rest) =>
-      val r = rewriteStatement(rest)
+      val r = rewriteStatement(rest, more)
       if (r == rest) stmt else s"$label: $r"
     case _ =>
       val text = stmt.trim
       val op   = text.takeWhile(c => !c.isWhitespace).toLowerCase
       val args = text.drop(op.length).split(",").map(_.trim).filter(_.nonEmpty).toList
-      word(op, args).fold(stmt)(w => f"  .word 0x$w%08x")
+      word(op, args).map(w => f"  .word 0x$w%08x").orElse(more(op, args)).getOrElse(stmt)
+  }
+
+  /** The hardware loop instructions of one source. Only `riscv.Asm` knows where a label is, so an
+    * instruction with one is first a `.word` of the distance in bytes, behind a label of its own;
+    * `finish` checks the distances and puts the instructions in their place.
+    */
+  private class HwlpStatements {
+    private case class Pending(label: String, text: String, max: Int, encode: Int => Long)
+    private val pending  = scala.collection.mutable.ListBuffer[Pending]()
+    private val localRef = """\d+[bf]""".r
+
+    def rewrite(op: String, args: List[String]): Option[String] = Option.when(isHwlp(op)) {
+      val operands = if (op.startsWith("cv.setup")) 3 else 2
+      require(args.size == operands, s"$op takes $operands operands")
+      val l                                                  = ranged(args(0), 1, "hardware loop")
+      def count                                              = ranged(args(1), 4095, "count")
+      def word(rs1: Int, uimmL: Int)                         = f"  .word 0x${encodeHwlp(op, l, rs1, uimmL)}%08x"
+      def distance(s: String, max: Int)(encode: Int => Long) =
+        if (s.head.isDigit && !localRef.matches(s)) f"  .word 0x${encode(ranged(s, max, "distance"))}%08x"
+        else {
+          val label = s".Lhwlp_${pending.size}"
+          pending += Pending(label, s"$op ${args.mkString(", ")}", max, encode)
+          s"  $label: .word ($s) - $label"
+        }
+      op match {
+        case "cv.starti" | "cv.endi"            => distance(args(1), 4095)(encodeHwlp(op, l, 0, _))
+        case "cv.start" | "cv.end" | "cv.count" => word(Reg(args(1)), 0)
+        case "cv.counti"                        => word(0, count)
+        case "cv.setupi"                        => distance(args(2), 31)(encodeHwlp(op, l, _, count))
+        case "cv.setup"                         => distance(args(2), 4095)(encodeHwlp(op, l, Reg(args(1)), _))
+      }
+    }
+
+    def finish(program: Program): Program = {
+      val words = pending.foldLeft(program.words) { (words, p) =>
+        val at    = ((program.symbols(p.label) - program.base) / 4).toInt
+        val bytes = words(at).toInt
+        require(
+          bytes >= 0 && bytes % 4 == 0 && bytes / 4 <= p.max,
+          s"${p.text}: the label is $bytes bytes ahead, not 0 to ${p.max} instructions"
+        )
+        words.updated(at, p.encode(bytes / 4))
+      }
+      program.copy(words = words, symbols = program.symbols -- pending.map(_.label))
+    }
   }
 
   /** The value of a decimal, `0x` or `0b` literal, as a `Long`: operands are range-checked before

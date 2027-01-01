@@ -17,10 +17,11 @@ import scala.collection.mutable
 object T3 {
 
   /** The golden model of [[Top]]: RV32IM_Zicsr_Zicntr_Zihpm_Zifencei in M-mode ([[IssCsr.T3]]),
-    * the 4 MiB RAM, the UART, SimCtrl and the CLINT (with the CLINT's `tickDivisor`).
+    * the 4 MiB RAM, the UART, SimCtrl and the CLINT (with the CLINT's `tickDivisor`). `hwlp` adds
+    * the hardware loops of T4.
     */
-  def model(tickDivisor: Int = 1): IssSample => Iss =
-    CoSim2.model(IssCsr.T3, MemMap.ramBytes, IssCsr.devices(tickDivisor))
+  def model(tickDivisor: Int = 1, hwlp: Boolean = false): IssSample => Iss =
+    CoSim2.model(IssCsr.T3.copy(xcvhwlp = hwlp), MemMap.ramBytes, IssCsr.devices(tickDivisor))
 
   /** The golden model of the default system. */
   val defaultModel: IssSample => Iss = model()
