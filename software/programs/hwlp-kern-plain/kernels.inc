@@ -14,8 +14,8 @@
 //
 // Every kernel is void f(uint32_t *out, const uint32_t *a, const uint32_t *b),
 // a leaf that uses only temporary and argument registers. t6 and t5 count the
-// iterations of loop 0 and loop 1 in the plain form, and t3 the remainder of
-// the unrolled one; t4 counts a loop that stays in software in every form. No
+// iterations of loop 0 and loop 1 in the plain form (in hwlp-kern they only hand
+// the count to cv.setup), and t3 the remainder of the unrolled one; t4 counts a loop that stays in software in every form. No
 // body uses these four registers.
 //
 // The rules of a hardware loop hold in every body: at least 3 instructions, no

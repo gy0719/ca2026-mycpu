@@ -14,8 +14,8 @@ be the same words in the same order, and the counts must be equal.
     li    counter, count        before the body
     addi  counter, counter, -1  behind the body
     bnez  counter, body         behind the addi
-  hwlp-kern       in place of these three, for loop 0 and loop 1
-    cv.setupi L, count, end     before the body
+  hwlp-kern       in place of the addi and the bnez, for loop 0 and loop 1
+    cv.setup  L, counter, end   between the li and the body
   hwlp-kern-unroll4, for loop 0: the body of the loop is 4 copies
     li    t6, count / 4         before the body
     li    t3, count % 4         behind that li
@@ -94,7 +94,8 @@ class Form:
         for name, (address, _) in self.labels.items():
             if match := re.fullmatch(rf"body_{kernel}_(\d)", name):
                 level = int(match[1])
-                control = 8 if self.form == "unroll4" and level == 0 else 4
+                hardware = self.words.get(address - 4, 0) & 0x7F == 0x2B
+                control = 8 if hardware or self.form == "unroll4" and level == 0 else 4
                 loops[address - control] = level
         if 0 not in loops.values():
             raise Difference(f"no label body_{kernel}_0")
@@ -125,12 +126,14 @@ class Form:
     def loop(self, kernel, level, pc, loops, found):
         """The loop whose control starts at pc, and the address behind it."""
         body, end = self.label(f"body_{kernel}_{level}"), self.label(f"end_{kernel}_{level}")
-        word = self.words[pc]
+        word = self.words[body - 4]
         if self.form == "hwlp" and word & 0x7F == 0x2B:
-            number = word >> 7 & 1
-            setupi = word >> 12 & 7 == 4 and word >> 8 & 15 == 6 and pc + 4 * (word >> 15 & 31) == end
-            self.expect(pc, setupi and number == level, f"cv.setupi {level}, count, end")
-            return Loop(number, word >> 20, self.items(kernel, body, end, loops, found)), end
+            reg, register = {0: (T6, "t6"), 1: (T5, "t5")}[level]
+            count = self.li(pc, reg, f"{register}, count")
+            # end - (body - 4), the register, funct3, funct4, the loop and the opcode
+            setup = (end - body + 4) // 4 << 20 | reg << 15 | 4 << 12 | 7 << 8 | level << 7 | 0x2B
+            self.expect(body - 4, word == setup, f"cv.setup {level}, {register}, end")
+            return Loop(level, count, self.items(kernel, body, end, loops, found)), end
         if self.form == "unroll4" and level == 0:
             return self.unrolled(kernel, pc, body, end)
         reg = self.code[pc].rd
