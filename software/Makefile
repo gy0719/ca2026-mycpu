@@ -144,6 +144,13 @@ SHARED_SRCS_quiz-sine  := quiz/abi.c
 SHARED_SRCS_quiz-nn    := quiz/abi.c
 SHARED_SRCS_quiz-enc   := quiz/abi.c
 
+# The three forms of the hardware loop kernels share one main and the kernel
+# bodies (kernels.inc); each has its own kernels.S with the loop control.
+SHARED_SRCS_hwlp-kern         := programs/hwlp-kern-plain/main.c
+SHARED_SRCS_hwlp-kern-unroll4 := programs/hwlp-kern-plain/main.c
+CFLAGS_hwlp-kern              := -Iprograms/hwlp-kern-plain
+CFLAGS_hwlp-kern-unroll4      := -Iprograms/hwlp-kern-plain
+
 # The shell (T5-08) runs the benchmarks and nyancat, and draws the QR styles
 # of qrcode-vga, so it is built with their sources, each main renamed (and
 # dhrystone's exit, which ends the run) so that it comes back to the prompt:
@@ -249,6 +256,16 @@ $(QR_CONTRAST): programs/qrcode-vga/styles.def scripts/qr-contrast.py
 	$(PYTHON) scripts/qr-contrast.py $< > $@.new
 	@mv -f $@.new $@
 $(call objs_of,qrcode-vga) $(call objs_of,shell): $(QR_CONTRAST)
+
+# The programs with hardware loops (MANIFEST class hwlp) are checked after every
+# link, since neither the assembler nor the core reports a broken loop. The
+# stamp holds the checker's summary; without it, the next make checks again.
+HWLP_PROGRAMS := $(shell awk '$$2 == "hwlp" { print $$1 }' programs/MANIFEST)
+HWLP_CHECKER  := ../scripts/hwlp/check-elf.py
+$(HWLP_PROGRAMS:%=$(OUT)/%.hwlp): %.hwlp: %.elf $(HWLP_CHECKER) $(dir $(HWLP_CHECKER))profile.py
+	$(PYTHON) $(HWLP_CHECKER) $< > $@.new
+	@mv -f $@.new $@
+$(HWLP_PROGRAMS): %: $(OUT)/%.hwlp
 
 %.dis: %.elf
 	$(OBJDUMP) -d $< > $@

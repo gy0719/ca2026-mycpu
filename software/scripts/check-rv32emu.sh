@@ -2,7 +2,9 @@
 # SPDX-License-Identifier: MIT
 # Run every `user` program of programs/MANIFEST on rv32emu and compare its
 # console output with <program dir>/expected.txt and its exit code with <program
-# dir>/expected.exit (0 when that file is absent). Lines that start with "perf:"
+# dir>/expected.exit (0 when that file is absent). A build without M (the name
+# of <elf dir> is its ARCH) is compared with <program dir>/expected-no-m.txt if
+# the program has one. Lines that start with "perf:"
 # are platform-dependent numbers and are ignored. This is the rv32emu half of
 # VER-07; each task's own check compares its Verilator model with the same
 # files.
@@ -55,7 +57,7 @@ lineno=0
 while read -r name class first extra || [ -n "$name" ]; do
     lineno=$((lineno + 1))
     case $name in '' | \#*) continue ;; esac
-    if [ -n "$extra" ] || [[ ! $class =~ ^(user|mmio-in|vga|privileged)$ ]] ||
+    if [ -n "$extra" ] || [[ ! $class =~ ^(user|mmio-in|vga|privileged|hwlp)$ ]] ||
         [[ ! $first =~ ^T[1-5]$ ]]; then
         failed "$manifest:$lineno: expected '<name> <class> T<1-5>'"
         continue
@@ -87,6 +89,10 @@ if [ ${#to_run[@]} -eq 0 ]; then
     failed "no runnable program in $manifest${task:+ for $task}"
 fi
 
+# The base ISA of the build, such as rv32im of rv32im_zicsr.
+base=$(basename "$elfdir")
+base=${base%%_*}
+
 # Pass 2: run them.
 passed=0
 for name in "${to_run[@]}"; do
@@ -95,6 +101,10 @@ for name in "${to_run[@]}"; do
     if [ ! -f "$elf" ] || [ ! -s "$dir/expected.txt" ]; then
         failed "$name: missing $elf or $dir/expected.txt"
         continue
+    fi
+    expected=$dir/expected.txt
+    if [[ $base != *m* ]] && [ -f "$dir/expected-no-m.txt" ]; then
+        expected=$dir/expected-no-m.txt
     fi
     want_code=0
     if [ -f "$dir/expected.exit" ]; then
@@ -109,7 +119,7 @@ for name in "${to_run[@]}"; do
     code=$?
 
     grep -v '^perf:' "$tmp/out" > "$tmp/got"
-    grep -v '^perf:' "$dir/expected.txt" > "$tmp/want"
+    grep -v '^perf:' "$expected" > "$tmp/want"
     if ! diff -u "$tmp/want" "$tmp/got" > "$tmp/diff"; then
         failed "$name: output differs"
         head -20 "$tmp/diff"

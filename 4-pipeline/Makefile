@@ -31,6 +31,9 @@
 # seeded LFSR (default 0). Each combination has a model of its own (build/t4-forward/,
 # build/t4-stall-div66/, build/t4-forward-i2-d1/, ...).
 #
+# HWLP=1 (default 0) also runs the programs with hardware loops (MANIFEST class hwlp) in
+# `make test-programs`.
+#
 # ARCH=rv32im_zicsr (the default) runs the programs built with hardware multiply and divide;
 # ARCH=rv32i_zicsr the builds without M. `make bench` runs both.
 #
@@ -74,6 +77,12 @@ $(foreach w,I_WAIT D_WAIT,$(if $(shell printf '%s\n' $(call sq,$($(w))) | \
 # a part of a model's directory name: -i2, -drand3s7
 wait_suffix = $(if $(filter-out 0,$(2)),-$(1)$(subst :,s,$(2)))
 
+HWLPS := 0 1
+HWLP  ?= 0
+ifneq ($(words $(HWLP))$(filter-out $(HWLPS),$(HWLP)),1)
+$(error HWLP must be one of: $(HWLPS); not '$(HWLP)')
+endif
+
 TASK_NUM          := 4
 TASK_PROJECT      := pipeline
 TASK_PACKAGE      := mycpu.pipeline
@@ -98,6 +107,7 @@ TASK_MUTANT_SOURCES := $(CURDIR)/src/test/scala/mycpu/pipeline/Mutants.scala \
                        $(abspath ../3-csr-trap/src/test/scala/mycpu/csrtrap/CsrMutants.scala) \
                        $(abspath ../3-csr-trap/src/test/scala/mycpu/csrtrap/RetireLogCheck.scala)
 TASK_ELF          := jit
+TASK_CLASSES      := $(if $(filter 1,$(HWLP)),user privileged hwlp)
 # T3's checker and golden model (the ISA is T3's), with this system's tick divisor
 TASK_COSIM_CHECK  := pipeline/Test/runMain mycpu.csrtrap.RetireLogCheck --tick=$(TICK_DIVISOR)
 

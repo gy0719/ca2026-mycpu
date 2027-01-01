@@ -4,6 +4,8 @@
 #          mmio-in     needs device input (UART RX), so it is only built
 #          vga         needs the VGA framebuffer (T5)
 #          privileged  needs traps, CSRs other than the counters, or CLINT
+#          hwlp        needs hardware loops (T4 with HWLP=1); its ELF must pass
+#                      scripts/hwlp/check-elf.py
 # The benchmarks under benchmarks/ are listed here too, as VER-07 runs them.
 # scripts/check-rv32emu.sh rejects a malformed or duplicate line and a program
 # directory without one.
@@ -39,6 +41,9 @@ csrloop    privileged T4
 perf       privileged T3
 divcount   privileged T3
 storeloop  privileged T5
+hwlp-kern-plain user T4
+hwlp-kern-unroll4 user T4
+hwlp-kern  hwlp     T4
 vgatest    vga      T5
 nyancat    vga      T5
 qrcode-vga vga      T5

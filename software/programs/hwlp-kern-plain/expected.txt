@@ -1,0 +1,6 @@
+check: copy 06d47614
+check: dot 9eb5871b
+check: fir 94813c11
+check: matmul 0339cd29
+check: crc 0a9bc894
+check: short 25c9a3ae

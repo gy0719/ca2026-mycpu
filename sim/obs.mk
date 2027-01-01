@@ -74,8 +74,10 @@ code=0; $(OBS_VSIM) +elf=$$elf +max-cycles=$(MAX_CYCLES) $(if $(SIM_STAMP),+stam
 src=$(ROOT)/software/programs/$(1); [ -d $$src ] || src=$(ROOT)/software/benchmarks/$(1); \
 want=0; [ -f $$src/expected.exit ] && want=$$(cat $$src/expected.exit); \
 results='{"name":"exit-code","result":"'$$([ $$code = $$want ] && echo pass || echo fail)'","detail":"'$$code' (expected '$$want')"}'; \
-if [ -f $$src/expected.txt ]; then \
-    grep -v '^perf:' $$d/run.out > $$d/out.txt || true; grep -v '^perf:' $$src/expected.txt > $$d/want.txt || true; \
+expected=$$src/expected.txt; \
+$(if $(findstring m,$(firstword $(subst _, ,$(ARCH)))),,[ ! -f $$src/expected-no-m.txt ] || expected=$$src/expected-no-m.txt;) \
+if [ -f $$expected ]; then \
+    grep -v '^perf:' $$d/run.out > $$d/out.txt || true; grep -v '^perf:' $$expected > $$d/want.txt || true; \
     results="$$results"',{"name":"expected-output","result":"'$$(cmp -s $$d/out.txt $$d/want.txt && echo pass || echo fail)'"}'; \
 fi; \
 $(if $(OBS_CHECKS),more=$$($(OBS_CHECKS) $$d) || exit 1; [ -z "$$more" ] || results="$$results$(obs_comma)$$more";) \

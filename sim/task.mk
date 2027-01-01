@@ -52,6 +52,8 @@
 #                       $(call bench_part,<value>/<arch>) into $(BENCH_CSV);
 #                       bench_part is the task's, and BENCH_OUT names the part
 #                       of the current model. Without it `bench` is bench-one.
+#   TASK_CLASSES        the MANIFEST classes `make test-programs` runs
+#                       (default: check-model.sh's, user and privileged)
 #   TASK_CLEAN          more files and directories for `make clean`
 #
 # Targets: test test-riscv-tests cosim-random vsim-path verilator sim lint test-programs
@@ -88,6 +90,7 @@ TASK_MODEL_SUFFIX ?=
 TASK_EMIT_PARAMS  ?=
 TASK_TEST_RV32EMU ?=
 TASK_STALL_ARCHS  ?=
+TASK_CLASSES      ?=
 
 # A bug to inject (VER-04); empty in every real build.
 MUTANT ?=
@@ -256,9 +259,10 @@ test-riscv-tests: check-bootcamp
 
 .PHONY: test-programs check-rv32emu check-uart cosim-programs
 # T1-05: every MANIFEST program of class `user` whose first task is this one or an earlier one,
-# against its expected files.
+# against its expected files (or those of TASK_CLASSES).
 test-programs: verilator software
-	@MAX_CYCLES=$(MAX_CYCLES) $(ROOT)/software/scripts/check-model.sh expected $(OUT)/Vsim $(SW_MYCPU) $(TASK)
+	@MAX_CYCLES=$(MAX_CYCLES) $(if $(TASK_CLASSES),CLASSES="$(TASK_CLASSES)") \
+	    $(ROOT)/software/scripts/check-model.sh expected $(OUT)/Vsim $(SW_MYCPU) $(TASK)
 
 # VER-07: the same programs on rv32emu v1.3 and on the model.
 check-rv32emu: verilator software software-rv32emu

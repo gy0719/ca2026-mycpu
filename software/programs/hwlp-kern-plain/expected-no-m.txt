@@ -1,0 +1,6 @@
+check: copy 06d47614
+check: dot skip
+check: fir skip
+check: matmul skip
+check: crc 0a9bc894
+check: short 25c9a3ae

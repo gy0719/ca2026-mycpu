@@ -110,11 +110,13 @@ class Program:
         if data[:6] != b"\x7fELF\x01\x01":
             fail(f"{path} is not a little-endian ELF32 file")
         shoff = struct.unpack_from("<I", data, 32)[0]
-        shentsize, shnum = struct.unpack_from("<HH", data, 46)
+        shentsize, shnum, shstrndx = struct.unpack_from("<HHH", data, 46)
         sections = [struct.unpack_from("<10I", data, shoff + i * shentsize) for i in range(shnum)]
         self.words, self.code, self.data_words = {}, {}, set()
+        self.labels = {}  # name -> (address, size) of each symbol in the code
+        self.unloaded = {}  # name -> bytes of each section outside the image
         symbols = {}
-        for _, kind, flags, addr, off, size, link, _, _, entsize in sections:
+        for name, kind, flags, addr, off, size, link, _, _, entsize in sections:
             if kind == 1 and flags & 2:  # PROGBITS, ALLOC
                 for i in range(0, size & ~3, 4):
                     word = struct.unpack_from("<I", data, off + i)[0]
@@ -123,14 +125,18 @@ class Program:
                         self.code[addr + i] = decode(word)
                     else:
                         self.data_words.add(word)
+            elif kind == 1:
+                name += sections[shstrndx][4]
+                self.unloaded[data[name : data.index(b"\0", name)].decode()] = data[off : off + size]
             elif kind == 2:  # SYMTAB
                 strings = sections[link][4]
                 for i in range(off, off + size, entsize):
-                    name, value, _, info, _, shndx = struct.unpack_from("<IIIBBH", data, i)
+                    name, value, length, info, _, shndx = struct.unpack_from("<IIIBBH", data, i)
                     if not 0 < shndx < shnum or not sections[shndx][2] & 4:
                         continue
                     text = data[strings + name : data.index(b"\0", strings + name)].decode()
                     if info & 15 in (0, 2) and text and text[0] not in "$.":
+                        self.labels[text] = (value, length)
                         # a function's name goes before a label at its address
                         if value not in symbols or info & 15 == 2:
                             symbols[value] = text

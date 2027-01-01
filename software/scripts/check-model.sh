@@ -8,7 +8,9 @@
 #       one first runs at T3, as its first-task column says; CLASSES overrides
 #       the list of classes):
 #       the console output must equal <program dir>/expected.txt and the exit
-#       code <program dir>/expected.exit (0 when that file is absent).
+#       code <program dir>/expected.exit (0 when that file is absent). A build
+#       without M (the name of <elf dir> is its ARCH) is compared with
+#       <program dir>/expected-no-m.txt if the program has one.
 #
 #   check-model.sh rv32emu <Vsim> <elf dir> T<n> <rv32emu> <rv32emu elf dir>
 #       VER-07: the same programs built for PLATFORM=rv32emu run on rv32emu;
@@ -179,11 +181,14 @@ fi
 
 runnable=0
 ran=0
+# The base ISA of the build, such as rv32im of rv32im_zicsr.
+base=$(basename "$elfdir")
+base=${base%%_*}
 
 # Every program directory must have a MANIFEST class.
 for d in programs/*/ benchmarks/*/; do
     name=$(basename "$d")
-    if ! grep -Eq "^$name[[:space:]]+(user|mmio-in|vga|privileged)[[:space:]]+T[1-5]\$" "$manifest"; then
+    if ! grep -Eq "^$name[[:space:]]+(user|mmio-in|vga|privileged|hwlp)[[:space:]]+T[1-5]\$" "$manifest"; then
         echo "FAIL $name: no valid class in $manifest"
         fail=1
     fi
@@ -221,10 +226,13 @@ while read -r name class first || [ -n "$name" ]; do
             fail=1
             continue
         fi
-        grep -v '^perf:' "$dir/expected.txt" > "$tmp/want"
+        reference=$dir/expected.txt
+        if [[ $base != *m* ]] && [ -f "$dir/expected-no-m.txt" ]; then
+            reference=$dir/expected-no-m.txt
+        fi
+        grep -v '^perf:' "$reference" > "$tmp/want"
         want_code=0
         [ -f "$dir/expected.exit" ] && want_code=$(cat "$dir/expected.exit")
-        reference=$dir/expected.txt
     else
         if [ ! -f "$emudir/$name.elf" ]; then
             echo "FAIL $name: missing $emudir/$name.elf (run 'make -C software all PLATFORM=rv32emu')"
